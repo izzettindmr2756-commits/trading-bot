@@ -1,0 +1,17 @@
+.gitignore:
+.venv/
+data/
+.env
+*.db
+__pycache__/
+.pytest_cache/
+
+pytest.ini:
+[pytest]
+pythonpath = src
+
+src/tradingbot/__init__.py   (boş dosya)
+
+tests/test_smoke.py:
+def test_paket_import_edilir():
+    import tradingbot
