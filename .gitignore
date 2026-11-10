@@ -1,6 +1,6 @@
 .gitignore:
 .venv/
-data/
+/data/
 .env
 *.db
 __pycache__/
