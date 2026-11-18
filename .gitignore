@@ -1,5 +1,6 @@
 .gitignore:
 .venv/
+/scratch/
 /data/
 .env
 *.db
