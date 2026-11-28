@@ -125,3 +125,15 @@ def test_ortak_islem_gunleri_cogunluk():
     c = make_df().assign(symbol="CCC").iloc[:2]
     days = common_trading_days([a, b, c])
     assert days == {"2024-01-02", "2024-01-03", "2024-01-04"}
+
+
+def test_tek_hissede_olan_gun_birlesim_kuralinda_beklenir():
+    a = make_df()
+    b = make_df().assign(symbol="BBB")
+    c = make_df().assign(symbol="CCC")
+    extra = make_df().iloc[[0]].assign(trade_date="2024-01-05")
+    a = pd.concat([a, extra])
+    assert "2024-01-05" in common_trading_days([a, b, c])
+    assert "2024-01-05" not in common_trading_days([a, b, c], min_share=0.5)
+    _, issues = validate_candles(b, expected_dates=common_trading_days([a, b, c]) | {"2024-01-03"})
+    assert "eksik_gun" not in rules(issues)  # b'nin son tarihi 01-04, 01-05 aralık dışı

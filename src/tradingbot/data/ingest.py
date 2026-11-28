@@ -18,7 +18,7 @@ from tradingbot.data.store import count_candles, upsert_candles
 from tradingbot.data.validate import Issue, common_trading_days, validate_candles
 
 # GEÇİCİ örnek liste. Faz 0 kararına göre (Borsa İstanbul kaynağıyla doğrulayarak) değiştir.
-DEFAULT_SYMBOLS = ["ASELS", "THYAO", "GARAN", "AKBNK", "EREGL", "KCHOL", "TUPRS", "BIMAS"]
+DEFAULT_SYMBOLS = ["ASELS","THYAO","EREGL","TUPRS","BIMAS"]
 DEFAULT_START = "2020-01-01"
 
 Fetcher = Callable[[str, str, str], pd.DataFrame]

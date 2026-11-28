@@ -41,10 +41,14 @@ def _empty_frame() -> pd.DataFrame:
     return pd.DataFrame(columns=REQUIRED_COLUMNS)
 
 
-def common_trading_days(frames: list[pd.DataFrame]) -> set[str]:
-    """Ortak işlem günleri: hisselerin yarısından fazlasında mumu olan günler.
+def common_trading_days(frames: list[pd.DataFrame], min_share: float = 0.0) -> set[str]:
+    """İşlem günleri: en az bir hissede mumu olan günler (min_share=0.0 → birleşim).
 
     İşlem günü takvimi elle yazılmaz; verideki mumlardan türetilir (revizyon v1.1).
+    Birleşim kuralı, kaynağın çoğu hissede atladığı gerçek günleri de yakalar
+    (örn. yarım gün seanslar). Bedeli: tek hissede görünen hatalı bir mum, diğer
+    hisselerde 'eksik_gun' uyarısı üretir. Bu yalnızca uyarıdır, satır silinmez.
+    min_share=0.5 verilirse çoğunluk kuralına döner.
     """
     valid = [f for f in frames if f is not None and not f.empty and "trade_date" in f.columns]
     if not valid:
@@ -54,7 +58,7 @@ def common_trading_days(frames: list[pd.DataFrame]) -> set[str]:
         days = pd.to_datetime(f["trade_date"], format="%Y-%m-%d", errors="coerce").dropna().dt.strftime("%Y-%m-%d")
         for d in set(days):
             counts[d] = counts.get(d, 0) + 1
-    need = len(valid) / 2
+    need = len(valid) * min_share
     return {d for d, c in counts.items() if c > need}
 
 
