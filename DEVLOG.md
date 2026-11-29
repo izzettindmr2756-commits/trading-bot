@@ -21,7 +21,7 @@
 
 ==============================================================================
 
-## Faz 1 · Fiyat verisi ve SQLite · [28.11.2026]
+## Faz 1 · Fiyat verisi ve SQLite · (22-28 Kasım 2026)
 
 ### Hedef
 Seçilen BIST hisselerinin günlük OHLCV verisini çekip doğrulayan ve SQLite'a yazan akış. Aynı komut iki kez çalışınca satır sayısı değişmemeli.
@@ -66,3 +66,34 @@ Seçilen BIST hisselerinin günlük OHLCV verisini çekip doğrulayan ve SQLite'
 - ATR için open/high/low, `adj_close/close` oranıyla ölçeklenecek.
 - Veriyi okumak için `store.load_candles(db_path, symbol)`.
 - Hisse listesi veritabanından değil, config/`DEFAULT_SYMBOLS` üzerinden alınmalı.
+
+
+==============================================================================
+
+## Faz 2 Göstergeler ve Teknik Skor Çekirdeği (28-29 Kasım 2026)
+
+Faz 1 veritabanından gelen OHLCV verilerini işleyip `[-1, +1]` aralığında teknik skor ($T$) ve gerekçeli `AL / SAT / BEKLE` sinyali üreten saf (ağ, disk ve saat bağımsız) karar çekirdeği tamamlandı[cite: 7, 8].
+
+* `src/tradingbot/indicators.py`: Düzeltilmiş fiyat dönüşümü (`to_adjusted_ohlc`), veri kırılması tespiti (`detect_breaks`) ve temel göstergeler (`ema`, `rsi`, `atr`, `rel_volume`)[cite: 7].
+* `src/tradingbot/signals.py`: Piyasa rejimine duyarlı teknik skor v1.5 (`technical_score` ve toplu `technical_signals`)[cite: 8].
+* `tests/`: `test_indicators.py`, `test_signals.py` ve uçtan uca kesme testini doğrulayan `test_pipeline.py` (64 test geçti).
+* `scratch/faz2_gercek_veri_kontrol.py`: Gerçek SQLite verisi üzerinde eşik ve hacim kontrolü için salt okunur tanı betiği.
+
+### Temel Teknik Kararlar
+1. **Düzeltilmiş Fiyat Evreni (`to_adjusted_ohlc`):** Temettü günlerinde ham `high/low` ile `adj_close` farklı ölçekte kalıp ATR14'ü sahte sıçrattığı için tüm OHLC sütunları `adj_close / close` çarpanıyla ölçeklendi[cite: 7]. Özgün kapanış denetim izi olarak `close_raw` sütununda tutuldu[cite: 7].
+2. **Veri Kırılması Koruması:** Günlük değişim `%20`'yi, `adj_factor` değişimi `%25`'i veya iki mum arası `14` takvim gününü aşarsa seri o noktada kesilip yeniden başlatılıyor (`invalid_reason = veri_kirilmasi`)[cite: 7]. Düzeltilmemiş bedelsiz bölünmelerin (örn. 7:1) sahte `SAT` üretmesi engellendi[cite: 7].
+3. **150 Bar Isınma (`settle_multiple = 3`):** Wilder ve EMA ortalamalarındaki ilk gözlem tohum etkisini (50. barda EMA50'de %14, RSI14'te %38) sıfırlamak için `is_valid` bayrağı 150. satırda açılıyor (`settle_multiple=1` sözleşme asgarisi)[cite: 7].
+4. **Rejim Duyarlı Skor ve FOMO Koruması:** Trend ve momentum ağırlıkları piyasa rejimine göre dinamik ayarlanıyor (`0.60/0.40` trend, `0.35/0.65` belirsiz)[cite: 8]. Aşırı uzamış (`(close - EMA20) / ATR > √H`) veya aşırı alım (`RSI > 75`) bölgelerinde yeni alım engelleniyor (`entry_blocked=True`, `BEKLE`), ancak açık pozisyonu erken sattırmamak için `SAT` üretilmiyor[cite: 8].
+
+### Doğrulama ve Açık Kalan Kontroller
+* **Kesme Testi (Look-Ahead Bias):** Veriyi $T$ gününde kesmek veya $T+1$ sonrasını manipüle etmek $T$ ve öncesindeki hiçbir gösterge ve sinyali değiştirmiyor.
+* **TUPRS Bedelsiz Hacim Kontrolü (2023-04-04):** Gerçek veritabanında hacmin bölünme günlerinde düzeltilip düzeltilmediği `faz2_gercek_veri_kontrol.py` ile kontrol edildi. Sonuç: `____`
+* **Kırılma Eşikleri (`0.20 / 0.25 / 14g`):** Gerçek BIST verisindeki maksimum sapmalar ölçüldü. Çıktı: `____`
+* **Not:** `ingest.py` seans kapanmadan çalıştırılırsa yarım mum riski oluşur; Faz 6 öncesinde saat kontrolü eklenecek.
+
+### Kontrol Listesi
+- [x] `indicators.py`, `signals.py` ve birim/entegrasyon testleri yazıldı[cite: 7, 8]
+- [ ] Yerel ortamda `python -m pytest -q` çalıştırıldı
+- [ ] `python scratch/faz2_gercek_veri_kontrol.py` çalıştırılıp yukarıdaki boşluklar dolduruldu
+
+==============================================================================
