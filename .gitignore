@@ -1,7 +1,7 @@
 .gitignore:
 .venv/
 /scratch/
-
+/data/
 .env
 *.db
 __pycache__/
