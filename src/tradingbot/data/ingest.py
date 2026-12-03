@@ -7,9 +7,9 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Callable
 
 import pandas as pd
 
@@ -47,7 +47,7 @@ def run_ingest(
             reports[s].fetched = len(raw[s])
         except DataSourceError as exc:
             reports[s].error = str(exc)
-        except Exception as exc:  # beklenmeyen hata da tüm akışı durdurmasın
+        except Exception as exc:  # noqa: BLE001 - beklenmeyen hata da tüm akışı durdurmasınn
             reports[s].error = f"{s}: beklenmeyen hata ({type(exc).__name__}: {exc})"
         if pause:
             time.sleep(pause)
@@ -61,7 +61,7 @@ def run_ingest(
         reports[s].issues = issues
         try:
             reports[s].stored = upsert_candles(db_path, clean)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - bir hissenin yazma hatası diğerlerini durdurmasın
             reports[s].error = f"{s}: veritabanı hatası ({type(exc).__name__}: {exc})"
     return list(reports.values())
 

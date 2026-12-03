@@ -21,7 +21,7 @@
 
 ==============================================================================
 
-## Faz 1 · Fiyat verisi ve SQLite · [28.11.2026]
+## Faz 1 · Fiyat verisi ve SQLite · (22-28 Kasım 2026)
 
 ### Hedef
 Seçilen BIST hisselerinin günlük OHLCV verisini çekip doğrulayan ve SQLite'a yazan akış. Aynı komut iki kez çalışınca satır sayısı değişmemeli.
@@ -66,3 +66,33 @@ Seçilen BIST hisselerinin günlük OHLCV verisini çekip doğrulayan ve SQLite'
 - ATR için open/high/low, `adj_close/close` oranıyla ölçeklenecek.
 - Veriyi okumak için `store.load_candles(db_path, symbol)`.
 - Hisse listesi veritabanından değil, config/`DEFAULT_SYMBOLS` üzerinden alınmalı.
+
+
+==============================================================================
+
+## Faz 2 Göstergeler ve Teknik Skor Çekirdeği (28-29 Kasım 2026)
+
+**Ne yaptım:** `indicators.py` (EMA, RSI, ATR, göreli hacim, düzeltilmiş OHLC, veri kırılması ve hayalet mum tespiti) ve `signals.py` (teknik skor T, AL/SAT/BEKLE ve gerekçe) yazıldı. Testler golden değerleri, kesme testini ve gerçek hayat senaryolarını (temettü, bedelsiz, boşluk) kapsıyor. 97 test geçiyor (Faz 1 dahil).
+
+**Teknik skor:** T, trend ve momentumun ağırlıklı toplamı, hacim çarpanıyla ayarlı, [−1, +1] aralığında. Trend: tanh((EMA20 − EMA50) / (2·ATR)). Momentum: (RSI − 50) / 20. Hacim yön vermez, güveni artırır veya azaltır; aşırı uzamış harekette yüksek hacmi "boşalma" sayar. Uzama eşiği vadeyle ölçeklenir (√H). Belirsiz rejimde (fiyat ile EMA'lar çelişiyorsa) trend ağırlığı 0,35, trend rejimlerinde 0,60. Fiyat EMA20'den √H ATR'den fazla uzaksa veya RSI 75'in üstündeyse yeni giriş engellenir, açık pozisyon sattırılmaz. AL ≥ 0,40, SAT ≤ 0. Tüm dönüşümler sabit parametreli, tüm seri üzerinden normalizasyon yok.
+
+**Kararlar:**
+- Fiyatlar adj_close/close oranıyla düzeltilmiş evrene taşınıyor; yoksa temettü gününde ATR sahte sıçrıyor.
+- `is_valid` ısınması 150 satır (planda n). EMA ve Wilder ortalamaları ilk gözlemle tohumlandığı için 50. satırda EMA50'nin %14'ü, RSI'nin %38'i hâlâ ilk fiyattan geliyor.
+- Veri kırılması: tek günde %20+ hareket, close/adj_close oranında %25+ sıçrama veya 14 günden uzun boşlukta seri baştan başlıyor, 150 satır BEKLE.
+- `technical_score` artık sadece sayı değil, skor, eylem, rejim ve gerekçe döndürüyor (planda float'tı).
+
+**Hayalet mumlar:** Kırılma kuralı ilk çalışmada ASELS ve THYAO'da 15 Şubat 2023'ü yanlışlıkla alarm saydı. Sebep, iptal edilen 8 Şubat seansından Yahoo'da kalan sahte mumdu (O=H=L=C, hacim 4-2500). Gerçek 7→15 Şubat hareketi beş hissede de tavandı (%9,9-10,0). `indicators.py` artık düz ve hacmi önceki 20 gün medyanının %1'inden az mumları hesaptan çıkarıyor (`sahte_mum`, `tradable=False`). Gerçek veride 15 mum yakalandı: 2020-03-11 (beşi, hacim 0, Yahoo boşluğu önceki kapanışla doldurmuş, borsa o gün açıktı), 2023-02-08 (beşi), 2024-04-09 ve 2022-06-27 (EREGL, BIMAS), 2021-11-30 (THYAO). Son ikisinin nedeni bilinmiyor, etkisi tek mum. Gerçek büyük günler korunuyor (ASELS 2020-02-12, +%12,9, hacim 5 kat). Fiyat marjı 13 Mart 2020'ye kadar ±%20, sonra ±%10 (haber kaynağına dayanıyor, resmî duyuruyla teyit edilecek).
+
+**Hacim:** Bedelsiz günlerinde düzeltilmiş. TUPRS 2023-04-04'te önceki/sonraki 20 gün medyan oranı 0,61, hacim sürekli; Yahoo 7:1 bölünmeyi fiyatta ve hacimde düzeltmiş. 2 katlık bölünmeleri (ASELS, EREGL, BIMAS) ayrıca ölçmedim, etkisi `rel_volume` ile sınırlı.
+
+**Açık kalanlar:**
+- EREGL 2022-03-22 temettüsü ≈ 2,22 TL çıkıyor, KAP ile teyit: ____
+- İngest seans bitmeden çalışırsa son mum yarım olabilir, Faz 1'de bunun kontrolü yok.
+- Rejim ağırlıkları ve giriş engeli varsayım; ablation Faz 5'te, işe yaramazsa raporda yazacağım.
+
+**Faz 3'e not:** Simülatör `tradable=False` günde işlem yapmaz (T+1 sonraki işlem gününe kayar). Deneme sayısı şu an 0; doğrulama dönemi planı 18 deneme (H × vol_sens × buy_th) + 3 ablation.
+
+**Öğrendiklerim:** (kodu okuyunca yazacağım)
+
+==============================================================================
