@@ -72,28 +72,27 @@ Seçilen BIST hisselerinin günlük OHLCV verisini çekip doğrulayan ve SQLite'
 
 ## Faz 2 Göstergeler ve Teknik Skor Çekirdeği (28-29 Kasım 2026)
 
-Faz 1 veritabanından gelen OHLCV verilerini işleyip `[-1, +1]` aralığında teknik skor ($T$) ve gerekçeli `AL / SAT / BEKLE` sinyali üreten saf (ağ, disk ve saat bağımsız) karar çekirdeği tamamlandı[cite: 7, 8].
+**Ne yaptım:** `indicators.py` (EMA, RSI, ATR, göreli hacim, düzeltilmiş OHLC, veri kırılması ve hayalet mum tespiti) ve `signals.py` (teknik skor T, AL/SAT/BEKLE ve gerekçe) yazıldı. Testler golden değerleri, kesme testini ve gerçek hayat senaryolarını (temettü, bedelsiz, boşluk) kapsıyor. 97 test geçiyor (Faz 1 dahil).
 
-* `src/tradingbot/indicators.py`: Düzeltilmiş fiyat dönüşümü (`to_adjusted_ohlc`), veri kırılması tespiti (`detect_breaks`) ve temel göstergeler (`ema`, `rsi`, `atr`, `rel_volume`)[cite: 7].
-* `src/tradingbot/signals.py`: Piyasa rejimine duyarlı teknik skor v1.5 (`technical_score` ve toplu `technical_signals`)[cite: 8].
-* `tests/`: `test_indicators.py`, `test_signals.py` ve uçtan uca kesme testini doğrulayan `test_pipeline.py` (64 test geçti).
-* `scratch/faz2_gercek_veri_kontrol.py`: Gerçek SQLite verisi üzerinde eşik ve hacim kontrolü için salt okunur tanı betiği.
+**Teknik skor:** T, trend ve momentumun ağırlıklı toplamı, hacim çarpanıyla ayarlı, [−1, +1] aralığında. Trend: tanh((EMA20 − EMA50) / (2·ATR)). Momentum: (RSI − 50) / 20. Hacim yön vermez, güveni artırır veya azaltır; aşırı uzamış harekette yüksek hacmi "boşalma" sayar. Uzama eşiği vadeyle ölçeklenir (√H). Belirsiz rejimde (fiyat ile EMA'lar çelişiyorsa) trend ağırlığı 0,35, trend rejimlerinde 0,60. Fiyat EMA20'den √H ATR'den fazla uzaksa veya RSI 75'in üstündeyse yeni giriş engellenir, açık pozisyon sattırılmaz. AL ≥ 0,40, SAT ≤ 0. Tüm dönüşümler sabit parametreli, tüm seri üzerinden normalizasyon yok.
 
-### Temel Teknik Kararlar
-1. **Düzeltilmiş Fiyat Evreni (`to_adjusted_ohlc`):** Temettü günlerinde ham `high/low` ile `adj_close` farklı ölçekte kalıp ATR14'ü sahte sıçrattığı için tüm OHLC sütunları `adj_close / close` çarpanıyla ölçeklendi[cite: 7]. Özgün kapanış denetim izi olarak `close_raw` sütununda tutuldu[cite: 7].
-2. **Veri Kırılması Koruması:** Günlük değişim `%20`'yi, `adj_factor` değişimi `%25`'i veya iki mum arası `14` takvim gününü aşarsa seri o noktada kesilip yeniden başlatılıyor (`invalid_reason = veri_kirilmasi`)[cite: 7]. Düzeltilmemiş bedelsiz bölünmelerin (örn. 7:1) sahte `SAT` üretmesi engellendi[cite: 7].
-3. **150 Bar Isınma (`settle_multiple = 3`):** Wilder ve EMA ortalamalarındaki ilk gözlem tohum etkisini (50. barda EMA50'de %14, RSI14'te %38) sıfırlamak için `is_valid` bayrağı 150. satırda açılıyor (`settle_multiple=1` sözleşme asgarisi)[cite: 7].
-4. **Rejim Duyarlı Skor ve FOMO Koruması:** Trend ve momentum ağırlıkları piyasa rejimine göre dinamik ayarlanıyor (`0.60/0.40` trend, `0.35/0.65` belirsiz)[cite: 8]. Aşırı uzamış (`(close - EMA20) / ATR > √H`) veya aşırı alım (`RSI > 75`) bölgelerinde yeni alım engelleniyor (`entry_blocked=True`, `BEKLE`), ancak açık pozisyonu erken sattırmamak için `SAT` üretilmiyor[cite: 8].
+**Kararlar:**
+- Fiyatlar adj_close/close oranıyla düzeltilmiş evrene taşınıyor; yoksa temettü gününde ATR sahte sıçrıyor.
+- `is_valid` ısınması 150 satır (planda n). EMA ve Wilder ortalamaları ilk gözlemle tohumlandığı için 50. satırda EMA50'nin %14'ü, RSI'nin %38'i hâlâ ilk fiyattan geliyor.
+- Veri kırılması: tek günde %20+ hareket, close/adj_close oranında %25+ sıçrama veya 14 günden uzun boşlukta seri baştan başlıyor, 150 satır BEKLE.
+- `technical_score` artık sadece sayı değil, skor, eylem, rejim ve gerekçe döndürüyor (planda float'tı).
 
-### Doğrulama ve Açık Kalan Kontroller
-* **Kesme Testi (Look-Ahead Bias):** Veriyi $T$ gününde kesmek veya $T+1$ sonrasını manipüle etmek $T$ ve öncesindeki hiçbir gösterge ve sinyali değiştirmiyor.
-* **TUPRS Bedelsiz Hacim Kontrolü (2023-04-04):** Gerçek veritabanında hacmin bölünme günlerinde düzeltilip düzeltilmediği `faz2_gercek_veri_kontrol.py` ile kontrol edildi. Sonuç: `____`
-* **Kırılma Eşikleri (`0.20 / 0.25 / 14g`):** Gerçek BIST verisindeki maksimum sapmalar ölçüldü. Çıktı: `____`
-* **Not:** `ingest.py` seans kapanmadan çalıştırılırsa yarım mum riski oluşur; Faz 6 öncesinde saat kontrolü eklenecek.
+**Hayalet mumlar:** Kırılma kuralı ilk çalışmada ASELS ve THYAO'da 15 Şubat 2023'ü yanlışlıkla alarm saydı. Sebep, iptal edilen 8 Şubat seansından Yahoo'da kalan sahte mumdu (O=H=L=C, hacim 4-2500). Gerçek 7→15 Şubat hareketi beş hissede de tavandı (%9,9-10,0). `indicators.py` artık düz ve hacmi önceki 20 gün medyanının %1'inden az mumları hesaptan çıkarıyor (`sahte_mum`, `tradable=False`). Gerçek veride 15 mum yakalandı: 2020-03-11 (beşi, hacim 0, Yahoo boşluğu önceki kapanışla doldurmuş, borsa o gün açıktı), 2023-02-08 (beşi), 2024-04-09 ve 2022-06-27 (EREGL, BIMAS), 2021-11-30 (THYAO). Son ikisinin nedeni bilinmiyor, etkisi tek mum. Gerçek büyük günler korunuyor (ASELS 2020-02-12, +%12,9, hacim 5 kat). Fiyat marjı 13 Mart 2020'ye kadar ±%20, sonra ±%10 (haber kaynağına dayanıyor, resmî duyuruyla teyit edilecek).
 
-### Kontrol Listesi
-- [x] `indicators.py`, `signals.py` ve birim/entegrasyon testleri yazıldı[cite: 7, 8]
-- [ ] Yerel ortamda `python -m pytest -q` çalıştırıldı
-- [ ] `python scratch/faz2_gercek_veri_kontrol.py` çalıştırılıp yukarıdaki boşluklar dolduruldu
+**Hacim:** Bedelsiz günlerinde düzeltilmiş. TUPRS 2023-04-04'te önceki/sonraki 20 gün medyan oranı 0,61, hacim sürekli; Yahoo 7:1 bölünmeyi fiyatta ve hacimde düzeltmiş. 2 katlık bölünmeleri (ASELS, EREGL, BIMAS) ayrıca ölçmedim, etkisi `rel_volume` ile sınırlı.
+
+**Açık kalanlar:**
+- EREGL 2022-03-22 temettüsü ≈ 2,22 TL çıkıyor, KAP ile teyit: ____
+- İngest seans bitmeden çalışırsa son mum yarım olabilir, Faz 1'de bunun kontrolü yok.
+- Rejim ağırlıkları ve giriş engeli varsayım; ablation Faz 5'te, işe yaramazsa raporda yazacağım.
+
+**Faz 3'e not:** Simülatör `tradable=False` günde işlem yapmaz (T+1 sonraki işlem gününe kayar). Deneme sayısı şu an 0; doğrulama dönemi planı 18 deneme (H × vol_sens × buy_th) + 3 ablation.
+
+**Öğrendiklerim:** (kodu okuyunca yazacağım)
 
 ==============================================================================
