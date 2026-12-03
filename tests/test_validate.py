@@ -47,7 +47,7 @@ def test_low_buyuk_high_yakalanir():
 def test_kapanis_high_ustunde_yakalanir():
     df = make_df()
     df.loc[0, "close"] = 12
-    clean, issues = validate_candles(df)
+    _clean, issues = validate_candles(df)
     assert "ohlc_tutarsiz" in rules(issues)
 
 
@@ -62,7 +62,7 @@ def test_mukerrer_tarih_ve_celisme():
     df = pd.concat([make_df(), make_df().iloc[[0]].assign(close=10.6, adj_close=10.6)])
     clean, issues = validate_candles(df)
     assert len(clean) == 3
-    dup = [i for i in issues if i.rule == "mukerrer_tarih"][0]
+    dup = next(i for i in issues if i.rule == "mukerrer_tarih")
     assert dup.count == 1 and "1 tarihte çelişen" in dup.detail
 
 
@@ -76,8 +76,8 @@ def test_asiri_sicrama_bayrak_ama_satir_silinmez():
 def test_eksik_gun():
     df = make_df().drop(index=1)
     expected = {"2024-01-02", "2024-01-03", "2024-01-04"}
-    clean, issues = validate_candles(df, expected_dates=expected)
-    miss = [i for i in issues if i.rule == "eksik_gun"][0]
+    _clean, issues = validate_candles(df, expected_dates=expected)
+    miss = next(i for i in issues if i.rule == "eksik_gun")
     assert miss.count == 1 and "2024-01-03" in miss.detail
 
 
