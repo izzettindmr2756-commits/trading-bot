@@ -93,3 +93,20 @@ def test_future_dividend_revision_does_not_change_past_scores():
     b = run(revised).iloc[:300]
     cols = ["score", "action", "regime", "entry_blocked", "reasons"]
     pd.testing.assert_frame_equal(a[cols], b[cols])
+
+
+def test_cancelled_session_candle_never_produces_a_signal():
+    """İptal edilen seansın hayalet mumunda sinyal yok, neden görünür; komşu günler etkilenmez."""
+    df = make_ohlcv(400, seed=9)
+    for col in ["open", "high", "low", "close", "adj_close"]:
+        df.loc[300, col] = df.loc[299, "close"] * 0.90
+    df.loc[300, "volume"] = 4.0
+
+    feats = compute_features(df)
+    out = technical_signals(feats)
+
+    assert out.loc[300, "action"] == "BEKLE"
+    assert out.loc[300, "reasons"] == "warmup_veya_eksik_veri|sahte_mum"
+    assert feats.index[~feats["tradable"]].tolist() == [300]
+    assert out.loc[299, "score"] == out.loc[299, "score"]  # NaN değil: komşu gün geçerli
+    assert out.loc[301, "score"] == out.loc[301, "score"]

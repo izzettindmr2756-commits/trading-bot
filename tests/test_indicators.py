@@ -19,6 +19,7 @@ from tradingbot.indicators import (
     atr,
     compute_features,
     detect_breaks,
+    detect_phantom_candles,
     ema,
     rel_volume,
     rsi,
@@ -69,6 +70,18 @@ def with_unadjusted_bonus(df: pd.DataFrame, idx: int, ratio: float) -> pd.DataFr
     post = out.index >= idx
     for col in PRICE_COLS:
         out.loc[post, col] = out.loc[post, col] / ratio
+    return out
+
+
+def with_cancelled_session(df: pd.DataFrame, idx: int, drop: float = 0.90) -> pd.DataFrame:
+    """8 Şubat 2023 gibi: idx günü iptal edildi ama kaynakta düz ve hacimsiz sahte mum kaldı.
+
+    Mum: O=H=L=C = önceki kapanış * drop, hacim 4 lot.
+    """
+    out = df.copy()
+    for col in PRICE_COLS:
+        out.loc[idx, col] = df.loc[idx - 1, "close"] * drop
+    out.loc[idx, "volume"] = 4.0
     return out
 
 
@@ -241,6 +254,71 @@ def test_long_trading_gap_is_a_break_but_holiday_is_not():
     assert out.index[out["data_break"]].tolist() == [100]
 
 
+def test_legal_limit_moves_are_not_a_break():
+    """Günlük fiyat marjı sınırındaki gerçek hareketler (±%10) kırılma sayılmamalı."""
+    df = make_ohlcv(300)
+    for k, mult in ((120, 1.10), (180, 0.90), (240, 1.10)):  # tavan, taban, tavan
+        df.loc[df.index >= k, PRICE_COLS] = df.loc[df.index >= k, PRICE_COLS] * mult
+    assert not compute_features(df)["data_break"].any()
+
+
+def _scaled_after(df: pd.DataFrame, idx: int, target_close: float) -> pd.DataFrame:
+    """idx ve sonrasını, idx kapanışı target_close olacak biçimde ölçekle."""
+    out = df.copy()
+    factor = target_close / out.loc[idx, "close"]
+    for col in PRICE_COLS:
+        out.loc[out.index >= idx, col] = out.loc[out.index >= idx, col] * factor
+    return out
+
+
+def test_cancelled_session_candle_is_excluded_and_not_tradable():
+    """15 Şubat 2023 olayı: sahte mum hesaplamadan çıkar, gün hiç yokmuş gibi olur."""
+    base = make_ohlcv(300)
+    # Gerçek hareket: 199 -> 201 arası +%10; arada iptal edilen 200 günü
+    base = _scaled_after(base, 201, base.loc[199, "close"] * 1.10)
+    faked = with_cancelled_session(base, 200)
+
+    out = compute_features(faked)
+    assert out.index[~out["tradable"]].tolist() == [200]
+    assert out.loc[200, "invalid_reason"] == "sahte_mum"
+    assert not out.loc[200, "is_valid"]
+    assert out.loc[200, FEATURE_COLUMNS].isna().all()  # hesaba girmedi
+    assert not out["data_break"].any()  # sahte +%22 hareket görünmez, gerçek +%10 kalır
+
+    # Gün hiç yokmuş gibi: sahte satır silinmiş veriyle birebir aynı göstergeler
+    clean = compute_features(faked.drop(index=200).reset_index(drop=True))
+    got = out.drop(index=200).reset_index(drop=True)
+    cols = [*FEATURE_COLUMNS, "is_valid", "data_break"]
+    pd.testing.assert_frame_equal(got[cols], clean[cols])
+
+
+def test_flat_candle_with_normal_volume_is_not_phantom():
+    """Düz ama normal hacimli mum gerçek (sakin) bir gündür; hayalet sayılmaz."""
+    df = make_ohlcv(300)
+    for col in PRICE_COLS:
+        df.loc[200, col] = df.loc[199, "close"]
+    assert not detect_phantom_candles(to_adjusted_ohlc(df)).any()
+    assert compute_features(df)["tradable"].all()
+
+
+def test_thin_volume_with_normal_range_is_not_phantom():
+    df = make_ohlcv(300)
+    df.loc[200, "volume"] = 4.0  # hacim ucuz ama O/H/L/C normal aralıkta
+    assert not detect_phantom_candles(to_adjusted_ohlc(df)).any()
+
+
+def test_phantom_detection_is_silent_during_first_window():
+    """İlk vol_window satırda taban yok: hiçbir şey işaretlenmez (kesme testi güvenli)."""
+    df = with_cancelled_session(make_ohlcv(60), 10)
+    assert not detect_phantom_candles(to_adjusted_ohlc(df)).iloc[:20].any()
+
+
+def test_unadjusted_50_percent_bonus_is_a_break():
+    """%50 bedelsiz düzeltilmemişse fiyat 1/1.5 olur (-%33): kırılma sayılmalı."""
+    out = compute_features(with_unadjusted_bonus(make_ohlcv(300), idx=200, ratio=1.5))
+    assert out.index[out["data_break"]].tolist() == [200]
+
+
 def test_dividend_step_below_threshold_is_not_a_break_but_above_is():
     df = make_ohlcv(300)
     ok = compute_features(with_dividend(df, 200, 0.10))  # %10 temettü: normal
@@ -278,7 +356,7 @@ def test_seed_influence_justifies_longer_settle_period():
     b = a.copy()
     b.iloc[0] = a.iloc[0] * 1.5
     ea, eb = ema(a, 50), ema(b, 50)
-    rel = lambda i: abs(ea.iloc[i] - eb.iloc[i]) / ea.iloc[i]  # noqa: E731
+    rel = lambda i: abs(ea.iloc[i] - eb.iloc[i]) / ea.iloc[i]
     assert rel(49) > 0.03
     assert rel(149) < 0.003
 
@@ -309,6 +387,16 @@ def test_cut_test_features_unchanged_when_data_is_truncated():
     full = compute_features(df)
     assert full["data_break"].sum() == 2  # bedelsiz + boşluk gerçekten tetiklendi
     for t in (100, 119, 120, 199, 200, 201, 259, 260, 300, len(df) - 1):
+        cut = compute_features(df.iloc[: t + 1])
+        pd.testing.assert_frame_equal(full.iloc[: t + 1].reset_index(drop=True), cut)
+
+
+def test_cut_test_with_cancelled_session_candle():
+    """Hayalet mum tespiti nedensel: kesince geçmiş değişmez (mumun öncesi ve sonrasında kes)."""
+    df = with_cancelled_session(make_ohlcv(320, seed=8), 230)
+    full = compute_features(df)
+    assert full.index[~full["tradable"]].tolist() == [230]
+    for t in (200, 229, 230, 231, 260, len(df) - 1):
         cut = compute_features(df.iloc[: t + 1])
         pd.testing.assert_frame_equal(full.iloc[: t + 1].reset_index(drop=True), cut)
 
@@ -376,3 +464,5 @@ def test_params_validation():
         IndicatorParams(settle_multiple=0)
     with pytest.raises(ValueError):
         IndicatorParams(max_daily_move=0.0)
+    with pytest.raises(ValueError):
+        IndicatorParams(phantom_volume_frac=1.0)

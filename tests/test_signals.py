@@ -274,4 +274,4 @@ def test_technical_signals_matches_row_by_row_scores():
     feats = pd.DataFrame([make_row(rsi14=r) for r in (30.0, 50.0, 62.0, 78.0)])
     out = technical_signals(feats)
     for i, rec in enumerate(feats.to_dict("records")):
-        assert out["score"].iloc[i] == technical_score(rec).score
+        assert out["score"].iloc[i] == technical_score(rec).score 
