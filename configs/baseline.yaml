@@ -1,0 +1,61 @@
+# BIST Algoritmik Swing-Trading Botu - Temel Strateji ve Backtest Yapılandırması
+# Not: Bu dosya Git'te sürümlenir; deney kayıtlarında SHA-256 özeti saklanır.
+
+universe:
+  symbols:
+    - ASELS
+    - THYAO
+    - EREGL
+    - TUPRS
+    - BIMAS
+  source: yfinance
+
+splits:
+  # Kronolojik ve örtüşmeyen zaman bölmeleri (YYYY-MM-DD, sınırlar dahil)
+  dev_start: "2020-01-02"
+  dev_end: "2023-12-29"
+  val_start: "2024-01-02"
+  val_end: "2025-06-30"
+  test_start: "2025-07-01"
+  test_end: "2026-12-31"
+
+indicators:
+  ema_fast: 20
+  ema_slow: 50
+  rsi_period: 14
+  atr_period: 14
+  vol_window: 20
+  settle_multiple: 3
+  max_daily_move: 0.20
+  max_factor_step: 0.25
+  max_gap_days: 14
+  phantom_volume_frac: 0.01
+
+signals:
+  swing_horizon_days: 10
+  trend_scale_atr: 2.0
+  rsi_half_range: 20.0
+  w_trend_trend: 0.60
+  w_trend_range: 0.35
+  vol_sens: 0.25
+  range_damp: 0.50
+  range_min_rel_volume: 1.0
+  rsi_overbought: 75.0
+  buy_th: 0.40
+  sell_th: 0.0
+  entry_guard: true
+
+backtest:
+  initial_capital: 100000.0     # Başlangıç sermayesi (TL)
+  max_positions: 5              # Eşzamanlı maksimum açık pozisyon sayısı (eşit ağırlık: sermaye / N)
+  execution_timing: "next_open" # Sinyal T kapanışında -> icra T+1 açılışında (v1.1 §7)
+  commission_bps: 10.0          # Tek yön komisyon: 10 bps = 0.0010 (%0.10)
+  slippage_bps: 5.0             # Tek yön kayma (slippage): 5 bps = 0.0005 (%0.05)
+  max_holding_days: 10          # Zaman çıkışı: pozisyon açıldıktan sonra en fazla H işlem günü (H=10)
+  atr_stop_mult: 2.0            # Sabit stop-loss: entry_price - (atr_stop_mult * entry_atr)
+  atr_trail_mult: 2.5           # İz süren stop (trailing): highest_close - (atr_trail_mult * current_atr)
+  use_trailing_stop: true       # İz süren stop aktif mi?
+  bist_daily_limit: 0.10        # BIST günlük tavan/taban marjı (%10)
+  limit_lock_tol: 0.005         # Tavan/taban kilitlenme toleransı (marj sınırına %0.5 yakınlık, tick yuvarlaması dahil)
+  risk_free_rate_annual: 0.40   # Sharpe oranı için yıllık risksiz getiri referansı (TL faiz ortamı)
+  trading_days_per_year: 252    # Yıllıklaştırma (CAGR ve Sharpe) için işlem günü sayısı
