@@ -2,6 +2,7 @@
 .venv/
 /scratch/
 /data/
+results/
 .env
 *.db
 __pycache__/
