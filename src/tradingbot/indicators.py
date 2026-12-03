@@ -24,11 +24,17 @@ Gerçek hayat kuralları (v1.1 §5-6 ve değişmez kural 6):
    (EMA50'nin ilk geçerli satırında ilk fiyatın ağırlığı yaklaşık %14, RSI14'te
    yaklaşık %38). Bu yüzden ısınma süresi settle_multiple * ema_slow'dur.
 4. Her satır yalnızca kendisine ve geçmişe bakar (nedensel). Kesme testi bunu sınar.
+5. Hayalet mum: seansı iptal edilen gün için kaynakta O=H=L=C ve neredeyse sıfır
+   hacimli sahte bir mum bulunabilir (8 Şubat 2023: borsa kapandı, işlemler iptal
+   edildi, Yahoo'da mum kaldı). Bu mum hesaplamadan çıkarılır (gün hiç yokmuş gibi),
+   satır is_valid=False ve tradable=False olur. Simülatör T+1 işlemini
+   tradable=False günde yapmamalı: sonraki tradable güne gider.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 import pandas as pd
@@ -42,6 +48,7 @@ FEATURE_COLUMNS = ("ema20", "ema50", "rsi14", "atr14", "rel_volume")
 REASON_WARMUP = "isinma"
 REASON_BREAK = "veri_kirilmasi"
 REASON_BAD_VALUE = "gecersiz_deger"
+REASON_PHANTOM = "sahte_mum"
 
 
 @dataclass(frozen=True)
@@ -55,12 +62,19 @@ class IndicatorParams:
     vol_window: int = 20
     # is_valid için ısınma = settle_multiple * ema_slow (1 = yalnızca sözleşme asgarisi)
     settle_multiple: int = 3
-    # Veri hatası eşikleri (işlem limiti DEĞİL; BIST fiyat marjını resmî
-    # duyurulardan doğrula). Bu eşikleri aşan hareket gerçek değil, düzeltilmemiş
-    # kurumsal aksiyon veya kaynak hatası sayılır.
+    # Veri hatası eşikleri (işlem limiti DEĞİL). Bu eşikleri aşan hareket gerçek
+    # değil, düzeltilmemiş kurumsal aksiyon veya kaynak hatası sayılır.
+    # Gözlem (gerçek veri, 5 hisse): hayalet mumlar dışlanınca en büyük günlük
+    # hareket 2020-03-13 sonrası ~%10 (fiyat marjı), öncesi %12,9-14,9 (marj o
+    # tarihe kadar %20'ydi; veri 2020-01-02'de başlıyor). 7 -> 15 Şubat 2023
+    # hareketi ASELS +%9,9, THYAO +%10,0 (tavan). 0.20: düzeltilmemiş %25+
+    # bedelsizi (-%20) ve her bölünmeyi yakalar. Marj kuralını resmî duyurudan
+    # ayrıca doğrula.
     max_daily_move: float = 0.20  # düzeltilmiş kapanışta |günlük değişim|
     max_factor_step: float = 0.25  # adj_close/close oranında |günlük değişim|
     max_gap_days: int = 14  # ardışık iki mum arası takvim günü
+    # Hayalet mum: O=H=L=C ve hacim < frac * (önceki vol_window gün medyan hacmi)
+    phantom_volume_frac: float = 0.01
 
     def __post_init__(self) -> None:
         for name in (
@@ -84,6 +98,8 @@ class IndicatorParams:
             raise ValueError("ema_fast < ema_slow olmalı")
         if self.max_daily_move <= 0 or self.max_factor_step <= 0:
             raise ValueError("max_daily_move ve max_factor_step > 0 olmalı")
+        if not 0.0 < self.phantom_volume_frac < 1.0:
+            raise ValueError("phantom_volume_frac (0, 1) içinde olmalı")
 
     @property
     def warmup_bars(self) -> int:
@@ -176,6 +192,28 @@ def to_adjusted_ohlc(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def detect_phantom_candles(
+    adj: pd.DataFrame, params: IndicatorParams | None = None
+) -> pd.Series:
+    """Hayalet mum bayrağı (bool Series). Nedensel: yalnızca önceki hacimlere bakar.
+
+    True = O=H=L=C (düz mum) VE hacim, önceki vol_window günün medyan hacminin
+    phantom_volume_frac katından az. İptal edilen seanslar ve işlem durdurma
+    günleri böyle görünür. Düz ama normal hacimli mum (sakin gün) hayalet DEĞİLDİR.
+    İlk vol_window satırda taban yoktur, hiçbir şey işaretlenmez.
+    """
+    p = params if params is not None else IndicatorParams()
+    o, h, lo, c = adj["open"], adj["high"], adj["low"], adj["close"]
+    flat = (
+        np.isclose(o, h, rtol=1e-9, atol=0.0)
+        & np.isclose(h, lo, rtol=1e-9, atol=0.0)
+        & np.isclose(lo, c, rtol=1e-9, atol=0.0)
+    )
+    base = adj["volume"].shift(1).rolling(p.vol_window, min_periods=p.vol_window).median()
+    thin = (adj["volume"] < p.phantom_volume_frac * base).to_numpy()
+    return pd.Series(flat & thin, index=adj.index, dtype=bool)
+
+
 def detect_breaks(adj: pd.DataFrame, params: IndicatorParams | None = None) -> pd.Series:
     """Veri kırılması bayrağı (bool Series). Nedensel: satır t yalnızca t-1 ve t'ye bakar.
 
@@ -217,6 +255,7 @@ def _empty_features(df: pd.DataFrame) -> pd.DataFrame:
     for col in ("close_raw", "adj_factor", *FEATURE_COLUMNS):
         out[col] = pd.Series(dtype="float64")
     out["data_break"] = pd.Series(dtype="bool")
+    out["tradable"] = pd.Series(dtype="bool")
     out["is_valid"] = pd.Series(dtype="bool")
     out["invalid_reason"] = pd.Series(dtype="object")
     return out
@@ -255,24 +294,30 @@ def compute_features(
     out = out.reset_index(drop=True)
 
     adj = to_adjusted_ohlc(out)
-    brk = detect_breaks(adj, p)
+    phantom = detect_phantom_candles(adj, p)
+    # Hesaplama, hayalet mumlar çıkarılmış seri üzerinde yapılır (gün hiç yokmuş gibi)
+    work = adj.loc[~phantom]
+    brk = detect_breaks(work, p)
 
-    n = len(adj)
+    n = len(work)
     cuts = [0] + [int(i) for i in np.flatnonzero(brk.to_numpy()) if i > 0]
     bounds = cuts + [n]
     pos = np.empty(n, dtype=np.int64)  # segment içindeki sıra
     seg_no = np.empty(n, dtype=np.int64)  # kaçıncı segment
     blocks = []
-    for k, (a, b) in enumerate(zip(bounds[:-1], bounds[1:], strict=True)):
-        blocks.append(_block(adj.iloc[a:b], p))
+    for k, (a, b) in enumerate(pairwise(bounds)):
+        blocks.append(_block(work.iloc[a:b], p))
         pos[a:b] = np.arange(b - a)
         seg_no[a:b] = k
-    feats = pd.concat(blocks)
+    feats = pd.concat(blocks).reindex(adj.index)  # hayalet satırlar NaN
+    pos_f = pd.Series(pos, index=work.index).reindex(adj.index).to_numpy(dtype="float64")
+    seg_f = pd.Series(seg_no, index=work.index).reindex(adj.index).to_numpy(dtype="float64")
 
     res = pd.concat([adj, feats], axis=1)
-    res["data_break"] = brk.to_numpy()
+    res["data_break"] = brk.reindex(adj.index, fill_value=False).to_numpy(dtype=bool)
+    res["tradable"] = ~phantom.to_numpy()
 
-    in_warmup = pos < (p.warmup_bars - 1)
+    in_warmup = pos_f < (p.warmup_bars - 1)  # hayalet satırda NaN -> False
     cols = res[["close", "ema20", "ema50", "rsi14", "atr14", "rel_volume"]]
     finite = np.isfinite(cols.to_numpy(dtype="float64")).all(axis=1)
     factor_ok = np.isfinite(res["adj_factor"].to_numpy()) & (res["adj_factor"].to_numpy() > 0)
@@ -285,10 +330,10 @@ def compute_features(
     )
     bad_value = ~(finite & factor_ok & domain)
 
-    # Öncelik: ısınma (nedeni net), sonra bozuk değer
+    # Öncelik: hayalet mum, ısınma (nedeni net), sonra bozuk değer
     reason = np.select(
-        [in_warmup & (seg_no > 0), in_warmup, bad_value],
-        [REASON_BREAK, REASON_WARMUP, REASON_BAD_VALUE],
+        [phantom.to_numpy(), in_warmup & (seg_f > 0), in_warmup, bad_value],
+        [REASON_PHANTOM, REASON_BREAK, REASON_WARMUP, REASON_BAD_VALUE],
         default="",
     )
     res["invalid_reason"] = reason
