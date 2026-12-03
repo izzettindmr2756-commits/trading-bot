@@ -28,7 +28,6 @@ from tradingbot.backtest.metrics import (
     PerformanceSummary,
     compare_cost_scenarios,
     compute_equal_weight_benchmark,
-    compute_performance_metrics,
 )
 from tradingbot.backtest.simulator import SimulationResult, run_simulation
 from tradingbot.backtest.splits import get_split_bounds, slice_by_split
@@ -138,7 +137,10 @@ def run_backtest_experiment(
 
     # 3) config_snapshot.yaml
     snapshot_dict = {
-        "universe": {"symbols": list(config.universe.symbols)},
+        "universe": {
+            "symbols": list(config.universe.symbols),
+            "source": config.universe.source,
+        },
         "splits": {
             "dev_start": config.splits.dev_start.isoformat(),
             "dev_end": config.splits.dev_end.isoformat(),
@@ -147,26 +149,8 @@ def run_backtest_experiment(
             "test_start": config.splits.test_start.isoformat(),
             "test_end": config.splits.test_end.isoformat(),
         },
-        "signals": {
-            "ema_fast": config.signals.ema_fast,
-            "ema_slow": config.signals.ema_slow,
-            "rsi_period": config.signals.rsi_period,
-            "rsi_buy_max": config.signals.rsi_buy_max,
-            "rsi_sell_min": config.signals.rsi_sell_min,
-            "swing_horizon_days": config.signals.swing_horizon_days,
-        },
-        "backtest": {
-            "initial_capital": config.backtest.initial_capital,
-            "max_positions": config.backtest.max_positions,
-            "commission_bps": config.backtest.commission_bps,
-            "slippage_bps": config.backtest.slippage_bps,
-            "atr_stop_mult": config.backtest.atr_stop_mult,
-            "atr_trail_mult": config.backtest.atr_trail_mult,
-            "use_trailing_stop": config.backtest.use_trailing_stop,
-            "max_holding_days": config.backtest.max_holding_days,
-            "bist_daily_limit": config.backtest.bist_daily_limit,
-            "limit_lock_tol": config.backtest.limit_lock_tol,
-        },
+        "signals": asdict(config.signals),
+        "backtest": asdict(config.backtest),
     }
     (out_dir / "config_snapshot.yaml").write_text(
         yaml.safe_dump(snapshot_dict, sort_keys=False, allow_unicode=True),
