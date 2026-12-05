@@ -96,3 +96,85 @@ Seçilen BIST hisselerinin günlük OHLCV verisini çekip doğrulayan ve SQLite'
 **Öğrendiklerim:** (kodu okuyunca yazacağım)
 
 ==============================================================================
+# Faz 3 Deterministik Backtest Motoru ve Örneklem Dışı (OOS) Doğrulama (29 Kasım - 5 Aralık 2026)
+
+**Durum:** Tamamlandı ve Donduruldu (`v0.3.0-phase3`)  
+**Evren:** BIST Katılım (`ASELS`, `THYAO`, `EREGL`, `TUPRS`, `BIMAS`)  
+**Başlangıç Sermayesi:** 100.000,00 TL (Maksimum 5 eşit ağırlıklı pozisyon, 10–20 gün vade)
+
+---
+
+## 1. Fazın Amacı ve Mimari Kapsam
+
+Faz 3 kapsamında Faz 2'de üretilen teknik indikatör ve al/sat sinyallerini gerçekçi BIST piyasa sürtünmeleri altında test eden, *look-ahead bias* içermeyen, deterministik bir simülasyon ve performans ölçüm çekirdeği (`src/tradingbot/backtest/`) inşa edildi.
+
+### Temel Simülasyon Kuralları
+* **Emir İcrası ($T+1$ Açılış):** $T$ günü kapanışında üretilen sinyaller $T+1$ işlem günü açılış fiyatından icra edilir.
+* **Risk ve Çıkış Yönetimi:** Giriş günü kilitlenen `ATR-14` bazlı başlangıç zarar-durdur (`atr_stop`), iz süren kâr kilitleme (`atr_trailing_stop`), maksimum elde tutma süresi (`zaman_cikisi`) ve teknik `sat_sinyali`.
+* **BIST Piyasa Sürtünmeleri:** Tek yön `10 bps` (`%0,10`) komisyon, `5 bps` (`%0,05`) fiyat kayması (*slippage*), `tradable=False` (hayalet mum) koruması ve tavan/taban kilitlenme ertelemesi.
+* **Zaman Bölmeleri (*Temporal Splits*):**
+  * `dev` (Geliştirme / Kalibrasyon): `2020-01-02` – `2023-12-29` (`1.002` işlem günü)
+  * `val` (Doğrulama / OOS-1): `2024-01-02` – `2025-06-30` (`371` işlem günü)
+  * `test` (Kör Final Testi / OOS-2): `2025-07-01` – `2026-12-04` (`357` işlem günü, tek seferlik `--final` kilidi)
+
+---
+
+## 2. Kod Tabanı Geliştirmeleri
+
+1. **Simülasyon Çekirdeği ve Boşta Nakit Getirisi (`config.py`, `simulator.py`, `metrics.py`):**
+   * Kuralların seçiciliği nedeniyle sermayenin ~%47–58'inin nakitte beklediği günlerde fırsat maliyetinin Sharpe/CAGR metriklerini yapay olarak bastırmasını önlemek amacıyla `BacktestConfig` içine opsiyonel `earn_idle_cash_yield` (`default: False`) ve `idle_cash_rate_annual` parametreleri eklendi.
+   * Varsayılan olarak kapalı tutulan bu özellik, yalnızca gün sonu boşta kalan nakit bakiyesine gecelik bileşik getiri uygular; hisse alım-satım kararlarını ve işlem kayıtlarını (`trades.csv`) değiştirmez.
+2. **Raporlama ve Manuel Hesaplama Özeti (`cli.py`):**
+   * Backtest CLI raporu altına; hisse net kârı, boşta nakit getirisi, komisyon+kayma maliyeti, kârlı/zararlı işlem dağılımı, pozisyon-gün hacmi ve payoff oranı gibi manuel kontrol ve katılım finans ayrıştırması için gereken ham verileri listeleyen özet tablosu eklendi.
+3. **Birim Test Kapsamı (`tests/test_simulator.py`):**
+   * Deterministiklik, T+1 icra, tavan/taban ertelemesi, maliyet ayrımı ve boşta nakit bileşik faiz doğrulaması dahil **121 birim testi** yeşil (`passed`) duruma getirildi.
+
+---
+
+## 3. Strateji İterasyonları (`dev` → `val` Kalibrasyonu)
+
+Aşırı uyumu (*overfitting*) önlemek için `dev` bölmesinde yalnızca iktisadi gerekçesi olan 3 yapısal iterasyon yürütüldü:
+
+| Sürüm / Yapılandırma | Yapılan Değişiklik | `dev` Net CAGR | `dev` Profit Factor | `dev` MaxDD | `val` Net CAGR | `val` Profit Factor |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **`baseline`** (`configs/baseline.yaml`) | Ham teknik kurallar (8.09 gün ort. vade) | `%24,84` | `1,65` | `%-21,35` | `%7,52` | `1,26` |
+| **`hold_v2`** (`configs/exp_v2_hold.yaml`) | Elde tutma ve trailing stop gevşetmesi | `%32,55` | — | — | — | — |
+| **`entry_v3`** (`configs/exp_v3_entry.yaml`) | Giriş eşiği (`buy_th: 0.32`) ve `entry_guard` filtresi | `%40,32` | `2,11` | `%-16,79` | `%13,56` | `1,51` |
+| **`exp_v4_cash_yield`** (`configs/exp_v4_cash_yield.yaml`) | `entry_v3` kuralları + `%40` yıllık boşta nakit getirisi | `%69,08` | `2,08` | `%-16,55` | `%38,74` | `1,50` |
+
+---
+
+## 4. Kör `test` Bölmesi Final Sonuçları (`2025-07-01` – `2026-12-04`)
+
+Parametreler dondurulduktan sonra daha önce hiç açılmamış `test` bölmesi tek seferlik çalıştırıldı:
+
+| Metrik | `test_final_v3` (Nakit `%0`) | `test_final_cash_yield` (Nakit `%40`) | Benchmark (Eşit Ağırlık B&H) |
+| :--- | :---: | :---: | :---: |
+| **Net Toplam Getiri (Brüt)** | `%35,52` (`%42,34`) | **`%71,20`** (`%79,79`) | `%72,22` |
+| **Net Yıllık Getiri CAGR (Brüt)** | `%24,01` (`%28,39`) | **`%46,32`** (`%51,47`) | — |
+| **Maksimum Düşüş MaxDD (Brüt)** | `%-10,20` (`%-9,53`) | **`%-8,67`** (`%-8,28`) | — |
+| **Sharpe / Sortino Oranı** | `-0,78` / `-1,08` | **`+0,38` / `+0,55`** | — |
+| **Calmar Oranı** | `2,35` | **`5,34`** | — |
+| **Kapalı İşlem / Kazanma Oranı** | `85` / `%40,00` | `85` / `%40,00` | — |
+| **Kâr Faktörü / Payoff Oranı** | `1,63` / `2,44` | `1,62` / `2,43` | — |
+| **Ort. Elde Tutma / Maliyet** | `11,13` gün / `6.154,65 TL` | `11,13` gün / `6.754,76 TL` | — |
+
+* **Çıkış Nedenleri Dağılımı (`test`):** `atr_trailing_stop`: **52** (`%61,2`), `zaman_cikisi`: **20** (`%23,5`), `sat_sinyali`: **9** (`%10,6`), `atr_stop`: **3** (`%3,5`), `donem_sonu`: **1** (`%1,2`).
+
+---
+
+## 5. Aşırı Uyum (Overfitting) Denetimi ve Metodolojik Kısıtlar
+
+* **Genelleme Tutarlılığı:** Saf hisse kâr faktörü `dev` (`2,11`) → `val` (`1,51`, `%71,6` koruma) → `test` (`1,63`, `%77,3` koruma) şeklinde yüksek kararlılık gösterdi. Kârların ~%61–66'sının iz süren stopla kilitlenmesi ve ortalama kazanç/kayıp oranının `2,38–2,63` bandında sabit kalması eğri uydurma olmadığını doğrulamaktadır.
+* **Bilinen Kısıtlar (Bitirme Projesi Şeffaflık Notu):**
+  1. *Hayatta Kalma Yanlılığı (Survivorship Bias):* 5 hisselik evren 2026 itibarıyla endekste güçlü kalan şirketlerden seçilmiştir.
+  2. *Nominal Faiz Katkısı:* `exp_v4_cash_yield` toplam getirisinin yaklaşık yarısı Türkiye'deki yüksek TL faiz ortamından kaynaklanmaktadır; saf hisse motorunun 2024–2026 (`val + test`) yıllık bileşik getirisi `%18,57` (`test`'te `%24,01`) düzeyindedir.
+  3. *Katılım Finans Ayrımı:* Faizsiz saf hisse performansı değerlendirilirken `exp_v3_entry.yaml` çıktıları baz alınmalıdır.
+
+---
+
+## 6. Faz 4 Geçiş Kararı
+
+Faz 3 teknik backtest çekirdeği bu metriklerle mühürlenmiştir. Faz 4'te (`src/tradingbot/news/`) BIST Katılım evrenindeki şirketlerin **KAP bildirimleri** seans kapanış saatleriyle (`18:10`) hizalanarak toplanacak, LLM duygu analizi ile olumsuz haber şoklarında hatalı alım sinyallerini veto eden hibrit karar katmanı eklenecektir.
+
+===============================================================================
