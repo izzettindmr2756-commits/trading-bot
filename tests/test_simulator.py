@@ -303,3 +303,37 @@ def test_kesme_ve_gelecek_bozma_sizinti_testi() -> None:
         res_full.trades.iloc[0],
         res_corrupt.trades.iloc[0],
     )
+    
+def test_bosta_nakit_getirisi_bilesik_faiz_ve_muhasebe_denkligi() -> None:
+    """Hiç işlem yapılmayan dönemde boşta nakit getirisi yıllık orana tam yakınsar."""
+    dates = pd.bdate_range("2024-01-01", periods=253).strftime("%Y-%m-%d")
+    rows = [
+        {
+            "symbol": "ASELS",
+            "trade_date": d,
+            "open": 100.0,
+            "high": 101.0,
+            "low": 99.0,
+            "close": 100.0,
+            "atr14": 1.0,
+            "is_valid": True,
+            "tradable": True,
+            "action": "BEKLE",
+        }
+        for d in dates
+    ]
+    df = pd.DataFrame(rows)
+    feats = df.drop(columns=["action"])
+    sigs = df[["symbol", "trade_date", "action"]]
+
+    cfg = BacktestConfig(
+        initial_capital=100_000.0,
+        risk_free_rate_annual=0.40,
+        trading_days_per_year=252,
+        earn_idle_cash_yield=True,
+    )
+    res = run_simulation(feats, sigs, cfg)
+
+    assert res.trades.empty
+    assert res.total_cash_yield == pytest.approx(40_000.0, rel=1e-9)
+    assert float(res.equity_curve["equity"].iloc[-1]) == pytest.approx(140_000.0, rel=1e-9)

@@ -1,0 +1,59 @@
+universe:
+  symbols:
+    - ASELS
+    - THYAO
+    - EREGL
+    - TUPRS
+    - BIMAS
+  source: yfinance
+
+splits:
+  dev_start: "2020-01-02"
+  dev_end: "2023-12-29"
+  val_start: "2024-01-02"
+  val_end: "2025-06-30"
+  test_start: "2025-07-01"
+  test_end: "2026-12-31"
+
+indicators:
+  ema_fast: 20
+  ema_slow: 50
+  rsi_period: 14
+  atr_period: 14
+  vol_window: 20
+  settle_multiple: 3
+  max_daily_move: 0.20
+  max_factor_step: 0.25
+  max_gap_days: 14
+  phantom_volume_frac: 0.01
+
+signals:
+  swing_horizon_days: 20
+  trend_scale_atr: 2.0
+  rsi_half_range: 20.0
+  w_trend_trend: 0.60
+  w_trend_range: 0.35
+  vol_sens: 0.25
+  range_damp: 0.50
+  range_min_rel_volume: 1.0
+  rsi_overbought: 80.0
+  buy_th: 0.32
+  sell_th: 0.10
+  entry_guard: true
+
+backtest:
+  initial_capital: 100000.0
+  max_positions: 5
+  execution_timing: "next_open"
+  commission_bps: 10.0
+  slippage_bps: 5.0
+  max_holding_days: 20
+  atr_stop_mult: 2.0
+  atr_trail_mult: 2.0
+  use_trailing_stop: true
+  bist_daily_limit: 0.10
+  limit_lock_tol: 0.005
+  risk_free_rate_annual: 0.40
+  trading_days_per_year: 252
+  earn_idle_cash_yield: true
+  idle_cash_rate_annual: null
