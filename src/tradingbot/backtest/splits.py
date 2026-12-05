@@ -79,6 +79,10 @@ def slice_by_split(
     if df.empty:
         return df.copy()
 
-    dates = pd.to_datetime(df[date_col]).dt.date
+    parsed = pd.to_datetime(df[date_col], errors="coerce")
+    if parsed.isna().any():
+        raise ValueError(f"{date_col!r} sütununda geçersiz/boş tarih değerleri var")
+
+    dates = parsed.dt.date
     mask = (dates >= start_d) & (dates <= end_d)
     return df.loc[mask].reset_index(drop=True).copy()
