@@ -4,8 +4,10 @@
 Kurallar (v1.1 §7 & Faz 3):
 - Ağ, SQLite, YAML ve sistem saati yoktur; yalnızca DataFrame ve BacktestConfig alır.
 - Yalnızca long (açığa satış yok); hisse başına en fazla 1 açık pozisyon; ortak nakit havuzu.
-- Look-ahead bias yasağı: Gün T kapanışındaki sinyal en erken T+1 açılışında icra edilir.
-- Hayalet mum (tradable=False) ve BIST tavan/taban kilitlenmesi emri erteler.
+- Look-ahead bias yasağı: Gün T kapanışındaki sinyal en erken T+1 açılışında icra edilir;
+  giriş ATR'si sinyal günü (T) kapanışında bilinen ATR'dir.
+- Hayalet mum (tradable=False) ve BIST tavan/taban kilitlenmesi emri erteler;
+  hayalet mum kapanışı portföy değerlemesine (mark-to-market) girmez.
 - Maliyetsiz (gross) ve maliyetli (net: komisyon + kayma) karşılaştırma için config
   parametreleriyle deterministik çalışır.
 """
@@ -15,12 +17,21 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-import numpy as np
 import pandas as pd
 
 from tradingbot.config import BacktestConfig
 
-REQUIRED_MARKET_COLS = ("symbol", "trade_date", "open", "high", "low", "close", "atr14", "is_valid", "tradable")
+REQUIRED_MARKET_COLS = (
+    "symbol",
+    "trade_date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "atr14",
+    "is_valid",
+    "tradable",
+)
 REQUIRED_SIGNAL_COLS = ("symbol", "trade_date", "action")
 
 EXIT_SIGNAL = "sat_sinyali"
@@ -34,6 +45,7 @@ EXIT_END_OF_DATA = "donem_sonu"
 class _OpenPosition:
     symbol: str
     entry_date: str
+    raw_entry_price: float    # Kayma öncesi ham açılış fiyatı
     entry_price: float        # Kayma dahil efektif alış fiyatı
     qty: float
     entry_commission: float
@@ -154,9 +166,10 @@ def run_simulation(
 
     cash = float(cfg.initial_capital)
     positions: dict[str, _OpenPosition] = {}
-    pending_buys: set[str] = set()
-    pending_sells: dict[str, str] = {}   # symbol -> exit_reason
+    pending_buys: dict[str, float] = {}     # symbol -> sinyal günü (T) atr14 değeri
+    pending_sells: dict[str, str] = {}      # symbol -> exit_reason
     last_known_close: dict[str, float] = {}
+    last_tradable_date: dict[str, str] = {}
     prev_tradable_close: dict[str, float] = {}
 
     closed_trades: list[TradeRecord] = []
@@ -179,8 +192,11 @@ def run_simulation(
         net_proceeds = gross_proceeds - exit_comm
         cash += net_proceeds
 
-        gross_pnl = (eff_exit_px - pos.entry_price) * pos.qty
-        total_cost = pos.entry_commission + exit_comm
+        gross_pnl = (raw_exit_px - pos.raw_entry_price) * pos.qty
+        slippage_cost = (
+            (pos.entry_price - pos.raw_entry_price) + (raw_exit_px - eff_exit_px)
+        ) * pos.qty
+        total_cost = pos.entry_commission + exit_comm + slippage_cost
         net_pnl = gross_pnl - total_cost
         cost_basis = pos.entry_price * pos.qty + pos.entry_commission
         ret_pct = net_pnl / cost_basis if cost_basis > 0.0 else 0.0
@@ -221,6 +237,10 @@ def run_simulation(
                 continue
 
             o, h, lo = float(row.open), float(row.high), float(row.low)
+            if not (math.isfinite(o) and o > 0.0):
+                skipped_events.append(f"{day_str} {sym}: satis_ertelendi_gecersiz_acilis")
+                continue
+
             prev_c = prev_tradable_close.get(sym)
             if _is_limit_locked_down(o, h, lo, prev_c, cfg.bist_daily_limit, cfg.limit_lock_tol):
                 skipped_events.append(f"{day_str} {sym}: satis_ertelendi_taban_kilitli")
@@ -232,28 +252,29 @@ def run_simulation(
 
         # 3) SABAH AÇILIŞ: Bekleyen ALIŞ emirleri (eşit ağırlıklı nakit dağıtımı)
         executable_buys: list[str] = []
-        for sym in sorted(list(pending_buys)):
+        for sym in sorted(list(pending_buys.keys())):
             if sym in positions:
-                pending_buys.discard(sym)
+                pending_buys.pop(sym, None)
                 continue
             row = day_rows.get(sym)
             if row is None or not bool(row.tradable):
                 skipped_events.append(f"{day_str} {sym}: alis_ertelendi_tradable_false")
                 continue
-            if not bool(row.is_valid):
-                pending_buys.discard(sym)
-                skipped_events.append(f"{day_str} {sym}: alis_iptal_is_valid_false")
-                continue
 
             o, h, lo = float(row.open), float(row.high), float(row.low)
+            if not (math.isfinite(o) and o > 0.0):
+                pending_buys.pop(sym, None)
+                skipped_events.append(f"{day_str} {sym}: alis_iptal_gecersiz_acilis")
+                continue
+
             prev_c = prev_tradable_close.get(sym)
             if _is_limit_locked_up(o, h, lo, prev_c, cfg.bist_daily_limit, cfg.limit_lock_tol):
                 skipped_events.append(f"{day_str} {sym}: alis_ertelendi_tavan_kilitli")
                 continue
 
-            atr_val = float(row.atr14) if row.atr14 is not None else math.nan
-            if not math.isfinite(atr_val) or atr_val <= 0.0:
-                pending_buys.discard(sym)
+            signal_atr = pending_buys[sym]
+            if not math.isfinite(signal_atr) or signal_atr <= 0.0:
+                pending_buys.pop(sym, None)
                 skipped_events.append(f"{day_str} {sym}: alis_iptal_gecersiz_atr")
                 continue
 
@@ -262,23 +283,22 @@ def run_simulation(
         free_slots = max(0, cfg.max_positions - len(positions))
         if free_slots == 0 and executable_buys:
             for sym in executable_buys:
-                pending_buys.discard(sym)
+                pending_buys.pop(sym, None)
                 skipped_events.append(f"{day_str} {sym}: alis_iptal_maks_pozisyon_dolu")
             executable_buys = []
 
         selected_buys = executable_buys[:free_slots]
         for sym in executable_buys[free_slots:]:
-            pending_buys.discard(sym)
+            pending_buys.pop(sym, None)
             skipped_events.append(f"{day_str} {sym}: alis_iptal_slot_yetersiz")
 
         if selected_buys and cash > 0.0:
             # Eşit ağırlık: mevcut nakit kalan boş slot sayısına bölünür
             per_slot_budget = cash / float(free_slots)
             for sym in selected_buys:
-                pending_buys.discard(sym)
+                signal_atr = pending_buys.pop(sym)
                 row = day_rows[sym]
                 o = float(row.open)
-                atr_val = float(row.atr14)
 
                 eff_entry_px = o * (1.0 + slip_rate)
                 unit_total_cost = eff_entry_px * (1.0 + comm_rate)
@@ -292,17 +312,18 @@ def run_simulation(
                     continue
 
                 cash = max(0.0, cash - total_outflow)
-                init_stop = max(0.0, eff_entry_px - cfg.atr_stop_mult * atr_val)
+                init_stop = max(0.0, eff_entry_px - cfg.atr_stop_mult * signal_atr)
                 positions[sym] = _OpenPosition(
                     symbol=sym,
                     entry_date=day_str,
+                    raw_entry_price=o,
                     entry_price=eff_entry_px,
                     qty=qty,
                     entry_commission=entry_comm,
-                    entry_atr=atr_val,
+                    entry_atr=signal_atr,
                     initial_stop=init_stop,
                     active_stop=init_stop,
-                    highest_close=float(row.close),
+                    highest_close=eff_entry_px,
                     holding_days=0,
                 )
 
@@ -335,32 +356,38 @@ def run_simulation(
                     continue
 
             # Stop tetiklenmediyse trailing stop'u yukarı güncelle
-            if cfg.use_trailing_stop:
+            if cfg.use_trailing_stop and math.isfinite(c) and c > 0.0:
                 pos.highest_close = max(pos.highest_close, c)
-                atr_now = float(row.atr14) if math.isfinite(float(row.atr14)) else pos.entry_atr
+                raw_atr = float(row.atr14) if row.atr14 is not None else math.nan
+                atr_now = raw_atr if (math.isfinite(raw_atr) and raw_atr > 0.0) else pos.entry_atr
                 if atr_now > 0.0:
                     candidate_stop = pos.highest_close - cfg.atr_trail_mult * atr_now
                     pos.active_stop = max(pos.active_stop, candidate_stop)
 
         # 5) GÜN SONU DEĞERLEME VE ERTESİ GÜN SİNYAL KUYRUĞU
         for sym, row in day_rows.items():
+            is_tradable = bool(row.tradable)
             c_val = float(row.close)
-            if math.isfinite(c_val) and c_val > 0.0:
+            if is_tradable and math.isfinite(c_val) and c_val > 0.0:
                 last_known_close[sym] = c_val
-                if bool(row.tradable):
-                    prev_tradable_close[sym] = c_val
+                last_tradable_date[sym] = day_str
+                prev_tradable_close[sym] = c_val
 
-            if not (bool(row.is_valid) and bool(row.tradable)):
+            if not (bool(row.is_valid) and is_tradable):
                 continue
 
             act = str(row.action).strip().upper()
             if act == "SAT":
-                pending_buys.discard(sym)
+                pending_buys.pop(sym, None)
                 if sym in positions and sym not in pending_sells:
                     pending_sells[sym] = EXIT_SIGNAL
             elif act == "AL":
                 if sym not in positions and sym not in pending_sells:
-                    pending_buys.add(sym)
+                    atr_val = float(row.atr14) if row.atr14 is not None else math.nan
+                    if not math.isfinite(atr_val) or atr_val <= 0.0:
+                        skipped_events.append(f"{day_str} {sym}: alis_iptal_gecersiz_atr")
+                        continue
+                    pending_buys[sym] = atr_val
 
         mkt_val = sum(
             pos.qty * last_known_close.get(sym, pos.entry_price)
@@ -376,11 +403,13 @@ def run_simulation(
             }
         )
 
-    # 6) Dönem sonunda hâlâ açık kalan pozisyonları son kapanıştan kapat
-    for sym in sorted(list(positions.keys())):
-        pos = positions.pop(sym)
-        final_px = last_known_close.get(sym, pos.entry_price)
-        _close_position(pos, last_date, final_px, EXIT_END_OF_DATA)
+    # 6) Dönem sonunda hâlâ açık kalan pozisyonları son tradable kapanıştan kapat
+    if positions:
+        for sym in sorted(list(positions.keys())):
+            pos = positions.pop(sym)
+            final_px = last_known_close.get(sym, pos.entry_price)
+            final_exit_date = last_tradable_date.get(sym, last_date)
+            _close_position(pos, final_exit_date, final_px, EXIT_END_OF_DATA)
         if equity_rows:
             equity_rows[-1]["cash"] = cash
             equity_rows[-1]["market_value"] = 0.0
