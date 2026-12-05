@@ -121,6 +121,8 @@ class BacktestConfig:
     limit_lock_tol: float = 0.005
     risk_free_rate_annual: float = 0.40
     trading_days_per_year: int = 252
+    earn_idle_cash_yield: bool = False
+    idle_cash_rate_annual: float | None = None
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.initial_capital) or self.initial_capital <= 0:
@@ -151,6 +153,15 @@ class BacktestConfig:
             raise ConfigError("risk_free_rate_annual >= 0 olmalı")
         if not _is_strict_int(self.trading_days_per_year) or self.trading_days_per_year < 1:
             raise ConfigError("trading_days_per_year >= 1 tam sayı olmalı")
+        if not isinstance(self.earn_idle_cash_yield, bool):
+            raise ConfigError("earn_idle_cash_yield bool olmalı")
+        if self.idle_cash_rate_annual is not None:
+            if (
+                isinstance(self.idle_cash_rate_annual, bool)
+                or not math.isfinite(self.idle_cash_rate_annual)
+                or self.idle_cash_rate_annual < 0
+            ):
+                raise ConfigError("idle_cash_rate_annual None veya >= 0 sayı olmalı")
 
     @property
     def commission_rate(self) -> float:
@@ -161,6 +172,15 @@ class BacktestConfig:
     def slippage_rate(self) -> float:
         """Ondalık tek yön kayma oranı (örn. 5 bps -> 0.0005)."""
         return self.slippage_bps / 10_000.0
+
+    @property
+    def effective_idle_cash_rate_annual(self) -> float:
+        """Boşta nakit getirisi aktifse yıllık nakit faiz oranını, kapalıysa 0.0 döndürür."""
+        if not self.earn_idle_cash_yield:
+            return 0.0
+        if self.idle_cash_rate_annual is not None:
+            return float(self.idle_cash_rate_annual)
+        return float(self.risk_free_rate_annual)
 
 
 @dataclass(frozen=True)
