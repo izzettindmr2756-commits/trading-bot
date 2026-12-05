@@ -46,6 +46,7 @@ class PerformanceSummary:
     total_cost_tl: float
     total_net_pnl: float
     exit_reason_counts: dict[str, int]
+    total_cash_yield_tl: float = 0.0
 
 
 def _compute_max_drawdown(equity: pd.Series) -> tuple[float, int]:
@@ -109,12 +110,14 @@ def compute_performance_metrics(
             total_cost_tl=0.0,
             total_net_pnl=0.0,
             exit_reason_counts={},
+            total_cash_yield_tl=0.0,
         )
 
     eq_series = eq_df["equity"].astype(float).reset_index(drop=True)
     n_days = len(eq_series)
     init_cap = float(eq_series.iloc[0])
     final_eq = float(eq_series.iloc[-1])
+    cash_yield_tl = float(result.total_cash_yield)
 
     total_ret = ((final_eq / init_cap) - 1.0) if init_cap > 0.0 else 0.0
 
@@ -180,6 +183,7 @@ def compute_performance_metrics(
             total_cost_tl=0.0,
             total_net_pnl=0.0,
             exit_reason_counts={},
+            total_cash_yield_tl=cash_yield_tl,
         )
 
     net_pnls = trades_df["net_pnl"].astype(float)
@@ -245,6 +249,7 @@ def compute_performance_metrics(
         total_cost_tl=total_cost,
         total_net_pnl=total_net,
         exit_reason_counts=reason_counts,
+        total_cash_yield_tl=cash_yield_tl,
     )
 
 

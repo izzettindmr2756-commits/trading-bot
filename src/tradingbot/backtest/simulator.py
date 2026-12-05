@@ -77,6 +77,7 @@ class SimulationResult:
     equity_curve: pd.DataFrame   # trade_date, cash, market_value, equity, open_positions
     trades: pd.DataFrame         # TradeRecord sütunları
     skipped_events: list[str] = field(default_factory=list)
+    total_cash_yield: float = 0.0
 
 
 def _is_limit_locked_up(
@@ -159,12 +160,20 @@ def run_simulation(
         return SimulationResult(
             equity_curve=pd.DataFrame(columns=eq_cols),
             trades=pd.DataFrame(columns=trade_cols),
+            total_cash_yield=0.0,
         )
 
     comm_rate = cfg.commission_rate
     slip_rate = cfg.slippage_rate
+    idle_annual_rate = cfg.effective_idle_cash_rate_annual
+    idle_daily_rate = (
+        (1.0 + idle_annual_rate) ** (1.0 / float(cfg.trading_days_per_year)) - 1.0
+        if idle_annual_rate > 0.0
+        else 0.0
+    )
 
     cash = float(cfg.initial_capital)
+    total_cash_yield = 0.0
     positions: dict[str, _OpenPosition] = {}
     pending_buys: dict[str, float] = {}     # symbol -> sinyal günü (T) atr14 değeri
     pending_sells: dict[str, str] = {}      # symbol -> exit_reason
@@ -218,7 +227,7 @@ def run_simulation(
             )
         )
 
-    for day_str, day_df in board.groupby("trade_date", sort=True):
+    for day_idx, (day_str, day_df) in enumerate(board.groupby("trade_date", sort=True)):
         day_rows = {str(r.symbol): r for r in day_df.itertuples(index=False)}
 
         # 1) Zaman çıkışı kontrolü (H işlem günü dolan pozisyonlar sabah açılışta çıkar)
@@ -389,6 +398,12 @@ def run_simulation(
                         continue
                     pending_buys[sym] = atr_val
 
+        # Boşta kalan nakde gecelik/günlük risksiz getiri (PPF / repo) işlet
+        if day_idx > 0 and idle_daily_rate > 0.0 and cash > 0.0:
+            cash_interest = cash * idle_daily_rate
+            cash += cash_interest
+            total_cash_yield += cash_interest
+
         mkt_val = sum(
             pos.qty * last_known_close.get(sym, pos.entry_price)
             for sym, pos in positions.items()
@@ -422,4 +437,5 @@ def run_simulation(
         equity_curve=equity_df,
         trades=trades_df,
         skipped_events=skipped_events,
+        total_cash_yield=total_cash_yield,
     )
