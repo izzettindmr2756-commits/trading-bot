@@ -54,21 +54,7 @@ def _split_frames(rows: list[dict[str, object]]) -> tuple[pd.DataFrame, pd.DataF
 
 
 def test_5_gunluk_elle_hesaplanan_golden_senaryo() -> None:
-    """Kağıt üzerinde hesaplanan 5 günlük al-sat örneğiyle birebir eşleşme testi.
-
-    Parametreler: initial_capital=10_000, max_positions=1, comm=10 bps (0.001), slip=5 bps (0.0005).
-    - Gün 1 (2024-01-02): Kapanışta AL sinyali (T+1 açılışta icra edilmeli).
-    - Gün 2 (2024-01-03): Açılış = 100.0 -> eff_entry = 100 * 1.0005 = 100.05
-                          unit_cost = 100.05 * 1.001 = 100.15005
-                          qty = 10_000 / 100.15005
-                          entry_comm = qty * 100.05 * 0.001
-    - Gün 3 (2024-01-04): Kapanışta SAT sinyali.
-    - Gün 4 (2024-01-05): Açılış = 110.0 -> eff_exit = 110 * 0.9995 = 109.945
-                          gross_proceeds = qty * 109.945
-                          exit_comm = gross_proceeds * 0.001
-                          final_cash = gross_proceeds - exit_comm
-    - Gün 5 (2024-01-08): Pozisyon yok, nakit sabit kalır.
-    """
+    """Kağıt üzerinde hesaplanan 5 günlük al-sat örneğiyle birebir eşleşme testi."""
     rows = [
         _make_row("ASELS", "2024-01-02", 98.0, 101.0, 97.0, 100.0, action="AL", atr14=1.0),
         _make_row("ASELS", "2024-01-03", 100.0, 106.0, 99.5, 105.0, action="BEKLE", atr14=1.0),
@@ -82,7 +68,7 @@ def test_5_gunluk_elle_hesaplanan_golden_senaryo() -> None:
         max_positions=1,
         commission_bps=10.0,
         slippage_bps=5.0,
-        atr_stop_mult=5.0,       # Stop tetiklenmesin
+        atr_stop_mult=5.0,
         use_trailing_stop=False,
     )
 
@@ -96,8 +82,10 @@ def test_5_gunluk_elle_hesaplanan_golden_senaryo() -> None:
     exp_exit = 110.0 * 0.9995
     exp_entry_comm = exp_qty * exp_entry * 0.001
     exp_exit_comm = exp_qty * exp_exit * 0.001
-    exp_gross_pnl = (exp_exit - exp_entry) * exp_qty
-    exp_net_pnl = exp_gross_pnl - (exp_entry_comm + exp_exit_comm)
+    exp_gross_pnl = (110.0 - 100.0) * exp_qty
+    exp_slippage = exp_qty * ((exp_entry - 100.0) + (110.0 - exp_exit))
+    exp_total_cost = exp_entry_comm + exp_exit_comm + exp_slippage
+    exp_net_pnl = exp_gross_pnl - exp_total_cost
 
     assert tr["entry_date"] == "2024-01-03"
     assert tr["exit_date"] == "2024-01-05"
@@ -107,23 +95,82 @@ def test_5_gunluk_elle_hesaplanan_golden_senaryo() -> None:
     assert tr["exit_price"] == pytest.approx(exp_exit)
     assert tr["qty"] == pytest.approx(exp_qty)
     assert tr["gross_pnl"] == pytest.approx(exp_gross_pnl)
+    assert tr["total_cost"] == pytest.approx(exp_total_cost)
     assert tr["net_pnl"] == pytest.approx(exp_net_pnl)
 
-    # Gün 1'de henüz pozisyon açılmamış olmalı (T+1 kuralı)
     assert res.equity_curve.iloc[0]["open_positions"] == 0
     assert res.equity_curve.iloc[0]["equity"] == pytest.approx(10_000.0)
-    # Gün 5 final nakit = başlangıç + net kâr
     assert res.equity_curve.iloc[-1]["cash"] == pytest.approx(10_000.0 + exp_net_pnl)
+
+
+def test_t1_giris_sinyal_gunundeki_atr_ile_hesaplanir() -> None:
+    """T+1 sabah girişinde henüz bilinmeyen T+1 ATR'si yerine sinyal günü (T) ATR'si kullanılır."""
+    rows = [
+        _make_row("ASELS", "2024-01-02", 99.0, 101.0, 98.0, 100.0, action="AL", atr14=1.0),
+        _make_row(
+            "ASELS", "2024-01-03", 100.0, 101.0, 97.0, 99.0,
+            atr14=float("nan"), is_valid=False,
+        ),
+    ]
+    feats, sigs = _split_frames(rows)
+    cfg = BacktestConfig(
+        initial_capital=10_000.0,
+        max_positions=1,
+        commission_bps=0.0,
+        slippage_bps=0.0,
+        use_trailing_stop=False,
+    )
+
+    res = run_simulation(feats, sigs, cfg)
+
+    assert len(res.trades) == 1
+    trade = res.trades.iloc[0]
+    assert trade["entry_date"] == "2024-01-03"
+    assert trade["exit_date"] == "2024-01-03"
+    assert trade["exit_price"] == pytest.approx(98.0)
+    assert trade["exit_reason"] == EXIT_ATR_STOP
+
+
+def test_hayalet_kapanis_portfoy_degerlemesine_girmez() -> None:
+    """tradable=False (hayalet mum) günündeki sahte kapanış portföy değerlemesine girmez."""
+    rows = [
+        _make_row("THYAO", "2024-01-02", 99.0, 101.0, 98.0, 100.0, action="AL"),
+        _make_row("THYAO", "2024-01-03", 100.0, 102.0, 99.0, 101.0),
+        _make_row(
+            "THYAO", "2024-01-04", 1_000.0, 1_000.0, 1_000.0, 1_000.0,
+            is_valid=False, tradable=False,
+        ),
+        _make_row("THYAO", "2024-01-05", 101.0, 103.0, 100.0, 102.0),
+    ]
+    feats, sigs = _split_frames(rows)
+    cfg = BacktestConfig(
+        initial_capital=10_000.0,
+        max_positions=1,
+        commission_bps=0.0,
+        slippage_bps=0.0,
+        atr_stop_mult=20.0,
+        use_trailing_stop=False,
+    )
+
+    res = run_simulation(feats, sigs, cfg)
+
+    ghost_day = res.equity_curve.loc[res.equity_curve["trade_date"] == "2024-01-04"].iloc[0]
+    assert ghost_day["market_value"] == pytest.approx(10_100.0)
+    assert ghost_day["equity"] == pytest.approx(10_100.0)
 
 
 def test_hayalet_mum_tradable_false_emri_erteler() -> None:
     """T+1 gününde tradable=False (hayalet mum) ise emir bir sonraki işlem gününe ertelenir."""
     rows = [
         _make_row("THYAO", "2023-02-07", 100.0, 102.0, 99.0, 101.0, action="AL"),
-        # 8 Şubat hayalet mum: is_valid=False, tradable=False -> emir gerçekleşmemeli
-        _make_row("THYAO", "2023-02-08", 101.0, 101.0, 101.0, 101.0, action="BEKLE", is_valid=False, tradable=False),
-        # Bir sonraki gerçek işlem günü: açılış 105.0 -> burada gerçekleşmeli
-        _make_row("THYAO", "2023-02-15", 105.0, 108.0, 104.0, 107.0, action="BEKLE", is_valid=True, tradable=True),
+        _make_row(
+            "THYAO", "2023-02-08", 101.0, 101.0, 101.0, 101.0,
+            action="BEKLE", is_valid=False, tradable=False,
+        ),
+        _make_row(
+            "THYAO", "2023-02-15", 105.0, 108.0, 104.0, 107.0,
+            action="BEKLE", is_valid=True, tradable=True,
+        ),
     ]
     feats, sigs = _split_frames(rows)
     cfg = BacktestConfig(initial_capital=10_000.0, max_positions=1, commission_bps=0.0, slippage_bps=0.0)
@@ -141,15 +188,10 @@ def test_hayalet_mum_tradable_false_emri_erteler() -> None:
 def test_bist_tavan_ve_taban_kilitlenmesi_emri_erteler() -> None:
     """Açılışta tavan kilitli günde alış, taban kilitli günde satış ertelenir."""
     rows = [
-        # Gün 1: Kapanış 100.0, AL sinyali
         _make_row("EREGL", "2024-03-01", 98.0, 101.0, 97.0, 100.0, action="AL", atr14=1.0),
-        # Gün 2: Tavan kilitli açılış (O=H=L=110.0, +10% marj) -> alış ertelenmeli!
         _make_row("EREGL", "2024-03-04", 110.0, 110.0, 110.0, 110.0, action="BEKLE", atr14=1.0),
-        # Gün 3: Normal açılış (112.0) -> alış burada gerçekleşir; kapanışta SAT sinyali (close=110.0)
         _make_row("EREGL", "2024-03-05", 112.0, 114.0, 109.0, 110.0, action="SAT", atr14=1.0),
-        # Gün 4: Taban kilitli açılış (O=H=L=99.0, prev_close=110'a göre -10%) -> satış ertelenmeli!
         _make_row("EREGL", "2024-03-06", 99.0, 99.0, 99.0, 99.0, action="BEKLE", atr14=1.0),
-        # Gün 5: Normal açılış (95.0) -> satış burada gerçekleşir
         _make_row("EREGL", "2024-03-07", 95.0, 97.0, 94.0, 96.0, action="BEKLE", atr14=1.0),
     ]
     feats, sigs = _split_frames(rows)
@@ -158,7 +200,7 @@ def test_bist_tavan_ve_taban_kilitlenmesi_emri_erteler() -> None:
         max_positions=1,
         commission_bps=0.0,
         slippage_bps=0.0,
-        atr_stop_mult=20.0,  # Stop-loss araya girmesin, yalnızca taban kilitlenmesi test edilsin
+        atr_stop_mult=20.0,
         use_trailing_stop=False,
     )
 
@@ -177,11 +219,8 @@ def test_bist_tavan_ve_taban_kilitlenmesi_emri_erteler() -> None:
 def test_atr_stop_ve_trailing_stop_tetiklenmesi() -> None:
     """İz süren stop (trailing stop) kârı kilitler ve fiyat geri çekilince pozisyonu kapatır."""
     rows = [
-        # Gün 1: AL sinyali
         _make_row("TUPRS", "2024-04-01", 99.0, 101.0, 98.0, 100.0, action="AL", atr14=2.0),
-        # Gün 2: Giriş = 100.0, initial_stop = 100 - 2*2 = 96.0; close = 110.0 -> trail_stop = 110 - 2.5*2 = 105.0
         _make_row("TUPRS", "2024-04-02", 100.0, 111.0, 99.0, 110.0, action="BEKLE", atr14=2.0),
-        # Gün 3: Gün içi low = 104.0 <= active_stop (105.0) -> trailing stop 105.0 seviyesinden dolmalı
         _make_row("TUPRS", "2024-04-03", 109.0, 110.0, 104.0, 106.0, action="BEKLE", atr14=2.0),
     ]
     feats, sigs = _split_frames(rows)
@@ -208,9 +247,9 @@ def test_zaman_cikisi_max_holding_days() -> None:
     """SAT sinyali gelmese bile max_holding_days dolunca ertesi sabah açılışta çıkılır."""
     rows = [
         _make_row("BIMAS", "2024-05-01", 100.0, 101.0, 99.0, 100.0, action="AL", atr14=1.0),
-        _make_row("BIMAS", "2024-05-02", 100.0, 102.0, 99.0, 101.0, action="BEKLE", atr14=1.0),  # gün 1
-        _make_row("BIMAS", "2024-05-03", 101.0, 103.0, 100.0, 102.0, action="BEKLE", atr14=1.0), # gün 2 (H=2 doldu)
-        _make_row("BIMAS", "2024-05-06", 103.0, 104.0, 102.0, 103.0, action="BEKLE", atr14=1.0), # sabah açılış çıkışı
+        _make_row("BIMAS", "2024-05-02", 100.0, 102.0, 99.0, 101.0, action="BEKLE", atr14=1.0),
+        _make_row("BIMAS", "2024-05-03", 101.0, 103.0, 100.0, 102.0, action="BEKLE", atr14=1.0),
+        _make_row("BIMAS", "2024-05-06", 103.0, 104.0, 102.0, 103.0, action="BEKLE", atr14=1.0),
     ]
     feats, sigs = _split_frames(rows)
     cfg = BacktestConfig(
@@ -242,13 +281,11 @@ def test_kesme_ve_gelecek_bozma_sizinti_testi() -> None:
         _make_row("ASELS", "2024-06-04", 102.0, 105.0, 101.0, 104.0, action="BEKLE", atr14=1.0),
         _make_row("ASELS", "2024-06-05", 104.0, 107.0, 103.0, 106.0, action="SAT", atr14=1.0),
         _make_row("ASELS", "2024-06-06", 107.0, 108.0, 106.0, 107.0, action="BEKLE", atr14=1.0),
-        # T = 2024-06-06 sonrası gelecek günler:
         _make_row("ASELS", "2024-06-07", 107.0, 110.0, 106.0, 109.0, action="AL", atr14=1.0),
         _make_row("ASELS", "2024-06-10", 109.0, 115.0, 108.0, 114.0, action="BEKLE", atr14=1.0),
     ]
     feats_full, sigs_full = _split_frames(rows)
 
-    # Gelecek günleri (2024-06-07 ve 2024-06-10) aşırı bozalım
     feats_corrupt = feats_full.copy()
     sigs_corrupt = sigs_full.copy()
     feats_corrupt.loc[4:, ["open", "high", "low", "close"]] = 9999.0
@@ -258,12 +295,10 @@ def test_kesme_ve_gelecek_bozma_sizinti_testi() -> None:
     res_full = run_simulation(feats_full, sigs_full, cfg)
     res_corrupt = run_simulation(feats_corrupt, sigs_corrupt, cfg)
 
-    # T = 2024-06-06 dahil ilk 4 günün equity eğrisi birebir özdeş olmalı
     pd.testing.assert_frame_equal(
         res_full.equity_curve.iloc[:4],
         res_corrupt.equity_curve.iloc[:4],
     )
-    # 2024-06-06'da kapanan ilk işlem birebir özdeş olmalı
     pd.testing.assert_series_equal(
         res_full.trades.iloc[0],
         res_corrupt.trades.iloc[0],

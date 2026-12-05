@@ -13,7 +13,7 @@ from tradingbot.backtest.metrics import (
     compute_equal_weight_benchmark,
     compute_performance_metrics,
 )
-from tradingbot.backtest.simulator import SimulationResult
+from tradingbot.backtest.simulator import SimulationResult, run_simulation
 from tradingbot.config import BacktestConfig
 
 
@@ -41,9 +41,7 @@ def _mock_result(
 
 
 def test_max_drawdown_ve_toplam_getiri_dogrulamasi() -> None:
-    """Bilinen zirve-dip serisi: 100 -> 120 (zirve) -> 90 (-25% düşüş) -> 108 -> 125 (yeni zirve).
-    Zirve altı gün sayısı: 90 ve 108 günleri = 2 gün.
-    """
+    """Bilinen zirve-dip serisi: 100 -> 120 (zirve) -> 90 (-25% düşüş) -> 108 -> 125 (yeni zirve)."""
     res = _mock_result([100.0, 120.0, 90.0, 108.0, 125.0])
     summary = compute_performance_metrics(res)
 
@@ -54,6 +52,20 @@ def test_max_drawdown_ve_toplam_getiri_dogrulamasi() -> None:
     assert summary.sharpe_ratio > 0.0
     assert summary.sortino_ratio > 0.0
     assert summary.calmar_ratio > 0.0
+
+
+def test_risk_free_rate_sharpe_ve_sortinoya_aktarilir() -> None:
+    """Yıllık risksiz getiri oranı günlük eşleniğiyle Sharpe ve Sortino hesabına yansır."""
+    result = _mock_result([100.0, 110.0, 110.0])
+
+    summary = compute_performance_metrics(
+        result,
+        risk_free_rate_annual=0.21,
+        trading_days_per_year=2,
+    )
+
+    assert summary.sharpe_ratio == pytest.approx(-1.0)
+    assert summary.sortino_ratio == pytest.approx(-1.0)
 
 
 def test_islem_istatistikleri_profit_factor_ve_expectancy() -> None:
@@ -83,11 +95,8 @@ def test_islem_istatistikleri_profit_factor_ve_expectancy() -> None:
 
     assert summary.total_trades == 3
     assert summary.win_rate_pct == pytest.approx((2.0 / 3.0) * 100.0)
-    # Gross profit = 400, Gross loss = 100 -> Profit Factor = 4.0
     assert summary.profit_factor == pytest.approx(4.0)
-    # Avg win = 200, Avg loss = 100 -> Payoff Ratio = 2.0
     assert summary.payoff_ratio == pytest.approx(2.0)
-    # Expectancy TL = (300 + 100 - 100) / 3 = 100.0
     assert summary.expectancy_tl == pytest.approx(100.0)
     assert summary.expectancy_pct == pytest.approx(10.0)
     assert summary.avg_holding_days == pytest.approx(2.0)
@@ -126,8 +135,6 @@ def test_uc_durumlar_sifir_islem_ve_kayipsiz_seri() -> None:
 
 def test_esit_agirlikli_benchmark_ve_maliyet_kiyaslamasi() -> None:
     """2 hisseli evrende eşit ağırlıklı Buy-and-Hold ve maliyetli/maliyetsiz kıyas testi."""
-    # Gün 1: A=100, B=100 -> Gün 2: A=110 (+10%), B=90 (-10%) -> ortalama %0
-    # Gün 3: A=121 (+10%), B=99 (+10%) -> ortalama +10% -> final equity = 110_000
     rows = [
         {"symbol": "A", "trade_date": "2024-01-02", "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "atr14": 1.0, "is_valid": True, "tradable": True, "action": "AL"},
         {"symbol": "B", "trade_date": "2024-01-02", "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "atr14": 1.0, "is_valid": True, "tradable": True, "action": "BEKLE"},
@@ -149,4 +156,36 @@ def test_esit_agirlikli_benchmark_ve_maliyet_kiyaslamasi() -> None:
 
     assert comp["gross"].total_return_pct > comp["net"].total_return_pct
     assert comp["cost_drag_return_pct"] > 0.0
+    assert comp["net"].total_cost_tl > comp["gross"].total_cost_tl
     assert comp["benchmark_total_return_pct"] == pytest.approx(10.0)
+    direct_net = run_simulation(feats, sigs, cfg)
+    expected_net = compute_performance_metrics(
+        direct_net,
+        risk_free_rate_annual=cfg.risk_free_rate_annual,
+        trading_days_per_year=cfg.trading_days_per_year,
+    )
+    assert comp["net"].sharpe_ratio == pytest.approx(expected_net.sharpe_ratio)
+
+
+def test_buy_and_hold_benchmark_agirliklari_yeniden_dengelemez() -> None:
+    """Eşit ağırlıklı Buy-and-Hold benchmark günlük yeniden dengeleme yapmadan sabit lot tutar."""
+    rows = [
+        {"symbol": "A", "trade_date": "2024-01-02", "close": 100.0, "tradable": True},
+        {"symbol": "B", "trade_date": "2024-01-02", "close": 100.0, "tradable": True},
+        {"symbol": "A", "trade_date": "2024-01-03", "close": 200.0, "tradable": True},
+        {"symbol": "B", "trade_date": "2024-01-03", "close": 100.0, "tradable": True},
+        {"symbol": "A", "trade_date": "2024-01-04", "close": 100.0, "tradable": True},
+        {"symbol": "B", "trade_date": "2024-01-04", "close": 200.0, "tradable": True},
+    ]
+
+    benchmark = compute_equal_weight_benchmark(
+        pd.DataFrame(rows),
+        initial_capital=100_000.0,
+    )
+
+    assert benchmark["benchmark_equity"].tolist() == pytest.approx(
+        [100_000.0, 150_000.0, 150_000.0]
+    )
+    assert benchmark["benchmark_daily_return"].tolist() == pytest.approx(
+        [0.0, 0.5, 0.0]
+    )
