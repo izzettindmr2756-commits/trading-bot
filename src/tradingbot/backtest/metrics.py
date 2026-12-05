@@ -253,7 +253,11 @@ def compute_equal_weight_benchmark(
     *,
     initial_capital: float = 100_000.0,
 ) -> pd.DataFrame:
-    """Evrendeki tradable hisselerin eşit ağırlıklı Buy-and-Hold eğrisini hesaplar.
+    """Evrendeki tradable hisselerin yeniden dengelemesiz eşit ağırlıklı Buy-and-Hold eğrisini hesaplar.
+
+    Başlangıçta sermaye evrendeki hisseler arasında eşit paylaştırılır ve dönem boyunca
+    yeniden dengeleme yapılmadan (sabit lot) elde tutulur. Hayalet mum günlerinde
+    (tradable=False) son geçerli kapanış taşınır.
 
     Dönen sütunlar: ['trade_date', 'benchmark_daily_return', 'benchmark_equity'].
     """
@@ -267,28 +271,56 @@ def compute_equal_weight_benchmark(
 
     df = features[["symbol", "trade_date", "close", "tradable"]].copy()
     df["trade_date"] = pd.to_datetime(df["trade_date"]).dt.strftime("%Y-%m-%d")
-    df = df.sort_values(["symbol", "trade_date"], kind="mergesort").reset_index(drop=True)
+    df = df.sort_values(["trade_date", "symbol"], kind="mergesort").reset_index(drop=True)
 
-    # Sadece tradable günlerdeki kapanış üzerinden hisse bazlı günlük getiri
-    df["valid_close"] = np.where(df["tradable"].astype(bool), df["close"].astype(float), np.nan)
-    df["sym_ret"] = df.groupby("symbol", sort=False)["valid_close"].pct_change(fill_method=None)
+    close_num = pd.to_numeric(df["close"], errors="coerce").astype(float)
+    valid_mask = df["tradable"].astype(bool) & np.isfinite(close_num) & (close_num > 0.0)
+    df["valid_close"] = np.where(valid_mask, close_num, np.nan)
 
     all_dates = sorted(df["trade_date"].unique())
-    daily_mean = (
-        df.groupby("trade_date", sort=True)["sym_ret"]
-        .mean()
+    price_wide = (
+        df.pivot_table(
+            index="trade_date",
+            columns="symbol",
+            values="valid_close",
+            aggfunc="last",
+        )
         .reindex(all_dates)
-        .fillna(0.0)
+        .ffill()
     )
-    # İlk işlem gününde henüz günlük getiri oluşmaz
-    daily_mean.iloc[0] = 0.0
 
-    bench_equity = float(initial_capital) * (1.0 + daily_mean).cumprod()
+    valid_symbols = [col for col in price_wide.columns if price_wide[col].notna().any()]
+    if not valid_symbols:
+        n_dates = len(all_dates)
+        return pd.DataFrame(
+            {
+                "trade_date": all_dates,
+                "benchmark_daily_return": np.zeros(n_dates, dtype=float),
+                "benchmark_equity": np.full(n_dates, float(initial_capital), dtype=float),
+            }
+        )
+
+    sub = price_wide[valid_symbols].copy()
+    alloc_per_symbol = float(initial_capital) / float(len(valid_symbols))
+
+    bench_equity = np.zeros(len(all_dates), dtype=float)
+    for sym in valid_symbols:
+        series = sub[sym]
+        first_idx = series.first_valid_index()
+        first_px = float(series.loc[first_idx])
+        filled_prices = series.fillna(first_px).to_numpy(dtype=float)
+        shares = alloc_per_symbol / first_px
+        bench_equity += shares * filled_prices
+
+    eq_series = pd.Series(bench_equity)
+    daily_ret = eq_series.pct_change().fillna(0.0).to_numpy(dtype=float, copy=True)
+    daily_ret[0] = 0.0
+
     return pd.DataFrame(
         {
             "trade_date": all_dates,
-            "benchmark_daily_return": daily_mean.to_numpy(dtype=float),
-            "benchmark_equity": bench_equity.to_numpy(dtype=float),
+            "benchmark_daily_return": daily_ret,
+            "benchmark_equity": bench_equity,
         }
     )
 
@@ -305,8 +337,16 @@ def compare_cost_scenarios(
     gross_res = run_simulation(features, signals, gross_cfg)
     net_res = run_simulation(features, signals, net_cfg)
 
-    gross_metrics = compute_performance_metrics(gross_res)
-    net_metrics = compute_performance_metrics(net_res)
+    gross_metrics = compute_performance_metrics(
+        gross_res,
+        risk_free_rate_annual=net_cfg.risk_free_rate_annual,
+        trading_days_per_year=net_cfg.trading_days_per_year,
+    )
+    net_metrics = compute_performance_metrics(
+        net_res,
+        risk_free_rate_annual=net_cfg.risk_free_rate_annual,
+        trading_days_per_year=net_cfg.trading_days_per_year,
+    )
 
     bench_df = compute_equal_weight_benchmark(
         features, initial_capital=net_cfg.initial_capital
