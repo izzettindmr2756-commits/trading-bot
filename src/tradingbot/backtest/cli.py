@@ -152,6 +152,36 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Benchmark Üzeri Getiri (Alpha) : {artifacts.excess_return_vs_benchmark_pct:.2f}%")
     print(f"Çıkış Nedenleri (Net)          : {net.exit_reason_counts}")
     print("=" * 66 + "\n")
+    print("-" * 66)
+    # print("KATILIM FİNANS / FAİZ AYRIŞTIRMA ÖZETİ (Net Senaryo)")
+    # print(f"  Hisse Alım-Satım Net Kârı (TL)   : {net.total_net_pnl:,.2f}")
+    # print(f"  Boşta Nakit Getirisi (TL)        : {net.total_cash_yield_tl:,.2f}")
+    # print(f"  Uygun Olmayan Faiz Tutarı (TL)   : {net.non_compliant_interest_tl:,.2f}")
+    # print(f"  Katılım Arındırma Tutarı (TL)    : {net.purification_amount_tl:,.2f}")
+    # print(f"  Net Arındırılmış Helal Kâr (TL)  : {net.net_compliant_profit_tl:,.2f}")
+    # print("=" * 66)
+   
+    win_trades = round(net.total_trades * (net.win_rate_pct / 100.0))
+    loss_trades = max(0, net.total_trades - win_trades)
+    total_pos_days = net.total_trades * net.avg_holding_days
+    net_portfolio_pnl = net.final_equity - net.initial_capital
+    print("-" * 66)
+    print("HAM PORTFÖY VE İŞLEM DETAYLARI (Manuel Hesaplama Özeti - Net)")
+    print(f"  Başlangıç Sermayesi (TL)         : {net.initial_capital:,.2f}")
+    print(f"  Dönem Sonu Özsermaye (TL)        : {net.final_equity:,.2f}")
+    print(f"  Toplam Net Portföy Artışı (TL)   : {net_portfolio_pnl:,.2f}")
+    print(f"  Hisse Alım-Satım Brüt Kârı (TL)  : {net.total_gross_pnl:,.2f}")
+    print(f"  Toplam Komisyon + Kayma (TL)     : {net.total_cost_tl:,.2f}")
+    print(f"  Hisse Alım-Satım Net Kârı (TL)   : {net.total_net_pnl:,.2f}")
+    print(f"  Boşta Nakit Getirisi (TL)        : {net.total_cash_yield_tl:,.2f}")
+    print(f"  Toplam Borsa İşlem Günü          : {net.trading_days}")
+    print(f"  İşlem Dağılımı (Kârlı / Zararlı) : {net.total_trades} ({win_trades} / {loss_trades})")
+    print(f"  Toplam Pozisyon-Gün Hacmi        : {total_pos_days:,.1f} gün")
+    print(f"  Kazanç / Kayıp Oranı (Payoff)    : {net.payoff_ratio:.2f}")
+    print(f"  İşlem Başına Beklenti (TL / %)   : {net.expectancy_tl:,.2f} TL ({net.expectancy_pct:.2f}%)")
+    print(f"  Yıllık Volatilite (%)            : {net.annualized_volatility_pct:.2f}%")
+    print(f"  En Uzun Düşüş Süresi (Gün)       : {net.max_drawdown_duration_days}")
+    print("=" * 66)
     return 0
 
 
