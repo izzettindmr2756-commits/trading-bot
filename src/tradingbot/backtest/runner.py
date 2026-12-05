@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,6 +46,25 @@ class ExperimentArtifacts:
     benchmark_total_return_pct: float
     excess_return_vs_benchmark_pct: float
     simulation: SimulationResult
+
+
+def _detect_git_commit() -> str:
+    """Deney izlenebilirliği için mevcut Git commit özetini döndürür."""
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if proc.returncode == 0:
+            commit = proc.stdout.strip()
+            if commit:
+                return commit
+    except Exception:
+        pass
+    return "unknown"
 
 
 def _sanitize_json_value(val: Any) -> Any:
@@ -87,6 +107,11 @@ def run_backtest_experiment(
     tag: str | None = None,
 ) -> ExperimentArtifacts:
     """Seçilen zaman bölmesi üzerinde backtest koşar ve sonuçları diske kaydeder."""
+    if features is None or signals is None:
+        raise ValueError("features ve signals None olamaz")
+    if "symbol" not in features.columns or "symbol" not in signals.columns:
+        raise ValueError("features ve signals içinde 'symbol' sütunu zorunludur")
+
     clean_split = split_name.strip().lower()
     start_d, end_d = get_split_bounds(config.splits, clean_split, final=final)
 
@@ -135,7 +160,7 @@ def run_backtest_experiment(
     # 2) trades.csv
     net_sim.trades.to_csv(out_dir / "trades.csv", index=False, encoding="utf-8")
 
-    # 3) config_snapshot.yaml
+    # 3) config_snapshot.yaml (AppConfig ile tam uyumlu 5 bölüm)
     snapshot_dict = {
         "universe": {
             "symbols": list(config.universe.symbols),
@@ -149,6 +174,7 @@ def run_backtest_experiment(
             "test_start": config.splits.test_start.isoformat(),
             "test_end": config.splits.test_end.isoformat(),
         },
+        "indicators": asdict(config.indicators),
         "signals": asdict(config.signals),
         "backtest": asdict(config.backtest),
     }
@@ -161,7 +187,12 @@ def run_backtest_experiment(
     summary_payload = {
         "run_id": effective_run_id,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
+        "git_commit": _detect_git_commit(),
         "config_hash": config.config_hash(),
+        "universe": {
+            "symbols": list(config.universe.symbols),
+            "source": config.universe.source,
+        },
         "split": {
             "name": clean_split,
             "start_date": start_d.isoformat(),

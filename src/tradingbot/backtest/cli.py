@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import math
 import sys
 from pathlib import Path
@@ -18,7 +19,7 @@ import pandas as pd
 from tradingbot.backtest.runner import run_backtest_experiment
 from tradingbot.config import ConfigError, load_config
 from tradingbot.data.store import load_candles
-from tradingbot.indicators import IndicatorParams, compute_features
+from tradingbot.indicators import compute_features
 from tradingbot.signals import technical_signals
 
 
@@ -31,6 +32,8 @@ def _fmt_ratio(val: float) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+
     parser = argparse.ArgumentParser(
         description="BIST Katılım algoritmik swing-trading backtest çalıştırıcısı (Faz 3)"
     )
@@ -86,19 +89,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    ind_params = IndicatorParams(
-        ema_fast=cfg.indicators.ema_fast,
-        ema_slow=cfg.indicators.ema_slow,
-        rsi_period=cfg.indicators.rsi_period,
-        atr_period=cfg.indicators.atr_period,
-        vol_window=cfg.indicators.vol_window,
-        settle_multiple=cfg.indicators.settle_multiple,
-        max_daily_move=cfg.indicators.max_daily_move,
-        max_factor_step=cfg.indicators.max_factor_step,
-        max_gap_days=cfg.indicators.max_gap_days,
-        phantom_volume_frac=cfg.indicators.phantom_volume_frac,
-    )
-
     feature_frames: list[pd.DataFrame] = []
     signal_frames: list[pd.DataFrame] = []
 
@@ -107,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         if candles.empty:
             print(f"UYARI: {sym} için veritabanında mum bulunamadı, atlanıyor.")
             continue
-        feats = compute_features(candles, ind_params)
+        feats = compute_features(candles, cfg.indicators)
         sigs = technical_signals(feats, cfg.signals)
         feature_frames.append(feats)
         signal_frames.append(sigs)
@@ -132,6 +122,9 @@ def main(argv: list[str] | None = None) -> int:
     except PermissionError as exc:
         print(f"KİLİT ENGELİ: {exc}", file=sys.stderr)
         return 3
+    except ValueError as exc:
+        print(f"HATA (Veri/Bölme): {exc}", file=sys.stderr)
+        return 2
 
     net = artifacts.net_summary
     gross = artifacts.gross_summary
