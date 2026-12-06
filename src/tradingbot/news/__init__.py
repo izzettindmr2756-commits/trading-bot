@@ -1,0 +1,1 @@
+"""Faz 4: Haber toplama, zaman kuralı, olay tekilleştirme ve yerel duygu analizi."""

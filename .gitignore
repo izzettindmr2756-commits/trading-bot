@@ -3,6 +3,7 @@
 /scratch/
 /data/
 results/
+models/
 .env
 *.db
 __pycache__/

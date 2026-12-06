@@ -1,0 +1,61 @@
+# Faz 4 & 5 Haber ve Yerel NLP Yapılandırması (Bağımsız)
+timing:
+  timezone: "Europe/Istanbul"
+  regular_close: "18:10"
+  half_day_close: "12:40"
+  # 2024-2026 Borsa İstanbul arife / yarım gün işlem tarihleri (hafta içi)
+  half_days:
+    - "2024-04-09"  # Ramazan Bayramı Arifesi
+    - "2024-10-28"  # Cumhuriyet Bayramı Arifesi
+    - "2025-06-05"  # Kurban Bayramı Arifesi
+    - "2025-10-28"  # Cumhuriyet Bayramı Arifesi
+    - "2026-03-19"  # Ramazan Bayramı Arifesi
+    - "2026-05-26"  # Kurban Bayramı Arifesi
+    - "2026-10-28"  # Cumhuriyet Bayramı Arifesi
+
+sources:
+  kap_api:
+    base_url: "https://www.kap.org.tr"
+    search_page: "https://www.kap.org.tr/tr/bildirim-sorgu"
+    disclosures_url: "https://www.kap.org.tr/tr/api/disclosure/members/byCriteria"
+    timeout_sec: 25
+    delay_min_sec: 2.0
+    delay_max_sec: 3.5
+    window_cap_split: 450
+  google_rss:
+    base_url: "https://news.google.com/rss/search"
+    site: "foreks.com"
+    timeout_sec: 20
+    delay_min_sec: 1.5
+    delay_max_sec: 2.5
+    window_cap_split: 95
+
+model:
+  # Yerel model klasör yolu veya Hugging Face önbellek kimliği (kod içinde sabit değil)
+  model_path_or_id: "savasy/bert-base-turkish-sentiment-cased"
+  revision_file: "REVISION.txt"
+  expected_revision: "f6070864c69990a669bf9b8c659a0093062d73e8"
+  local_files_only: true
+  use_safetensors: true
+  trust_remote_code: false
+  batch_size: 8
+  max_length: 128
+  num_threads: 4
+  tau_initial: 0.25
+
+aggregation:
+  half_life_days: 2.0
+  lookback_trading_days: 5
+  # A priori sabit katalizör çarpanları (veriden ayarlanmadı)
+  catalyst_multipliers:
+    YENI_IS_VE_IHALE: 1.5
+    BILANCO_VE_FINANSAL: 1.5
+    SERMAYE_VE_TEMETTU: 1.5
+    RISK_VE_HUKUK: 1.5
+    YATIRIM_VE_BUYUME: 1.2
+    DIGER_RESMI_BILDIRIM: 0.6
+
+veto:
+  enabled: false  # Varsay?lan kapal?: val do?rulamas? sonras? Faz 4 kapan?? karar?
+  lookback_trading_days: 3
+  neg_prob_threshold: 0.70
