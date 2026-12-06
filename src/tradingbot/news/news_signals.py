@@ -212,15 +212,28 @@ def compute_panel_features_and_signals(
     return features_panel, signals_panel
 
 
+def is_veto_enabled(news_cfg: dict[str, Any] | None = None) -> bool:
+    """Yap?land?rmadaki veto etkin bayra??n? okur (varsay?lan: False)."""
+    if not news_cfg:
+        return False
+    veto_sec = news_cfg.get("veto")
+    if isinstance(veto_sec, dict) and "enabled" in veto_sec:
+        return bool(veto_sec["enabled"])
+    return False
+
+
 def apply_news_veto_to_signals(
     signals_df: pd.DataFrame,
     risk_df: pd.DataFrame,
     date_col: str,
     sym_col: str,
     mode: str = "window",
+    enabled: bool = True,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """Teknik sinyallere negatif haber vetosu uygular (orijinal şemayı ve tipleri korur)."""
     out = signals_df.copy()
+    if not enabled:
+        return out, {"vetoed_entries": 0, "vetoed_days": 0}
     cols_lower = {c.lower(): c for c in out.columns}
     sig_col = next(
         (cols_lower[k] for k in ("action", "signal", "entry_signal", "side", "position", "buy") if k in cols_lower),
@@ -357,6 +370,7 @@ def run_experiment_split(
     news_config: Path,
     split_name: str = "dev",
     results_root: Path = REPO_ROOT / "results" / "news",
+    force_enable_veto: bool = True,
 ) -> None:
     if split_name == "test":
         raise ValueError("Kural 10: 'test' bölmesi kesinlikle kilitlidir!")
@@ -413,7 +427,8 @@ def run_experiment_split(
         neg_prob_threshold=neg_thresh,
         exclude_disclosure_classes=set(),
     )
-    sig_veto_all, st_all = apply_news_veto_to_signals(base_signals, risk_all, date_col, sym_col, mode="window")
+    veto_active = True if force_enable_veto else is_veto_enabled(news_cfg)
+    sig_veto_all, st_all = apply_news_veto_to_signals(base_signals, risk_all, date_col, sym_col, mode="window", enabled=veto_active)
 
     if split_name == "val":
         # Ön kayıt kuralı: val üzerinde yalnızca dondurulmuş kazanan (veto_all_window) test edilir
@@ -432,8 +447,8 @@ def run_experiment_split(
             neg_prob_threshold=neg_thresh,
             exclude_disclosure_classes={"DKB"},
         )
-        sig_veto_nodkb, st_nodkb = apply_news_veto_to_signals(base_signals, risk_no_dkb, date_col, sym_col, mode="window")
-        sig_cycle_nodkb, st_cycle = apply_news_veto_to_signals(base_signals, risk_no_dkb, date_col, sym_col, mode="cycle")
+        sig_veto_nodkb, st_nodkb = apply_news_veto_to_signals(base_signals, risk_no_dkb, date_col, sym_col, mode="window", enabled=veto_active)
+        sig_cycle_nodkb, st_cycle = apply_news_veto_to_signals(base_signals, risk_no_dkb, date_col, sym_col, mode="cycle", enabled=veto_active)
         variants = [
             ("baseline_tech", base_signals, {"vetoed_entries": 0, "vetoed_days": 0}),
             ("veto_all_window", sig_veto_all, st_all),
