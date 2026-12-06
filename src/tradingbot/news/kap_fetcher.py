@@ -19,10 +19,7 @@ if str(SRC_DIR) not in sys.path:
 
 import argparse
 import calendar
-import importlib
-import inspect
 import json
-import pkgutil
 import random
 import re
 import time
@@ -34,6 +31,7 @@ import requests
 import yaml
 
 from tradingbot.config import load_config
+from tradingbot.indicators import compute_features
 from tradingbot.news.store import (
     NewsArticleRecord,
     connect_news_db,
@@ -50,6 +48,7 @@ from tradingbot.news.timing import (
     parse_hhmm,
     parse_to_utc,
 )
+from tradingbot.signals import technical_signals
 
 FIXED_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -217,56 +216,86 @@ def get_completed_windows(conn: Any, split_name: str, source: str) -> set[tuple[
     return {(r[0], r[1]) for r in rows}
 
 
-def _compute_val_signals_df(conn: Any, app_cfg: Any) -> tuple[pd.DataFrame | None, str]:
-    """Mevcut Faz 3 feature + technical_signals hattını salt-okunur çalıştırır."""
-    from tradingbot.signals import technical_signals
+def _run_features_and_signals_on_df(df: pd.DataFrame, app_cfg: Any) -> pd.DataFrame:
+    ind_params = getattr(app_cfg, "indicators", None)
+    sig_params = getattr(app_cfg, "signals", None)
 
+    try:
+        feat_df = compute_features(df, ind_params) if ind_params is not None else compute_features(df)
+    except TypeError:
+        feat_df = compute_features(df)
+
+    try:
+        sig_df = technical_signals(feat_df, sig_params) if sig_params is not None else technical_signals(feat_df)
+    except TypeError:
+        sig_df = technical_signals(feat_df)
+    return sig_df
+
+
+def _compute_val_signals_df(conn: Any, app_cfg: Any) -> tuple[pd.DataFrame | None, str]:
+    """Hisse bazında gruplayarak compute_features -> technical_signals hattını çalıştırır."""
+    raw_db_conn = getattr(conn, "_conn", conn)
     ohlcv_tbl, date_col = _find_ohlcv_table(conn)
     prices_df = pd.read_sql_query(
         f"SELECT * FROM {ohlcv_tbl} ORDER BY {date_col} ASC",
-        conn,
+        raw_db_conn,
     )
+    cols_lower = {c.lower(): c for c in prices_df.columns}
+    sym_col = next((cols_lower[k] for k in ("symbol", "ticker") if k in cols_lower), None)
 
-    import tradingbot
+    errors: list[str] = []
 
-    feature_fns: list[tuple[str, Any]] = []
-    for mod_info in pkgutil.walk_packages(tradingbot.__path__, prefix="tradingbot."):
-        if ".news" in mod_info.name:
-            continue
+    # 1) Hisse bazında gruplanmış çalıştırma (en güvenli yol)
+    if sym_col is not None:
+        parts: list[pd.DataFrame] = []
+        for sym, grp in prices_df.groupby(sym_col, sort=True):
+            grp_sorted = grp.sort_values(date_col).reset_index(drop=True)
+            sig_part: pd.DataFrame | None = None
+            for parse_dt in (False, True):
+                cand = grp_sorted.copy()
+                if parse_dt:
+                    cand[date_col] = pd.to_datetime(cand[date_col])
+                try:
+                    sig_part = _run_features_and_signals_on_df(cand, app_cfg)
+                    break
+                except Exception as exc:
+                    errors.append(f"per_symbol(dt={parse_dt}): {type(exc).__name__}: {exc}")
+
+            if sig_part is None:
+                parts = []
+                break
+
+            out_part = sig_part.copy()
+            if date_col not in out_part.columns and len(out_part) == len(grp_sorted):
+                out_part[date_col] = grp_sorted[date_col].values
+            if sym_col not in out_part.columns:
+                out_part[sym_col] = sym
+            parts.append(out_part)
+
+        if parts:
+            combined = pd.concat(parts, ignore_index=True)
+            return combined, "compute_features -> technical_signals (per-symbol)"
+
+    # 2) Tüm DataFrame üzerinde doğrudan çalıştırma
+    for parse_dt in (False, True):
+        cand = prices_df.copy()
+        if parse_dt:
+            cand[date_col] = pd.to_datetime(cand[date_col])
         try:
-            mod = importlib.import_module(mod_info.name)
-        except Exception:
-            continue
-        for fn_name, fn_obj in inspect.getmembers(mod, inspect.isfunction):
-            if fn_obj.__module__ != mod_info.name:
-                continue
-            if any(k in fn_name.lower() for k in ("feature", "indicator")):
-                feature_fns.append((f"{mod_info.name}.{fn_name}", fn_obj))
+            sig_all = _run_features_and_signals_on_df(cand, app_cfg)
+            if isinstance(sig_all, pd.DataFrame) and len(sig_all) > 0:
+                if date_col not in sig_all.columns and len(sig_all) == len(cand):
+                    sig_all = sig_all.copy()
+                    sig_all[date_col] = cand[date_col].values
+                if sym_col and sym_col not in sig_all.columns and len(sig_all) == len(cand):
+                    sig_all = sig_all.copy()
+                    sig_all[sym_col] = cand[sym_col].values
+                return sig_all, "compute_features -> technical_signals (panel)"
+        except Exception as exc:
+            errors.append(f"panel(dt={parse_dt}): {type(exc).__name__}: {exc}")
 
-    feat_sigs: list[str] = []
-    for full_name, fn_obj in feature_fns:
-        feat_sigs.append(f"{full_name}{inspect.signature(fn_obj)}")
-        for candidate_arg in (prices_df, conn):
-            try:
-                feat_df = fn_obj(candidate_arg)
-            except TypeError:
-                try:
-                    feat_df = fn_obj(candidate_arg, app_cfg)
-                except Exception:
-                    continue
-            except Exception:
-                continue
-
-            if isinstance(feat_df, pd.DataFrame) and len(feat_df) > 0:
-                try:
-                    sig_df = technical_signals(feat_df)
-                    if isinstance(sig_df, pd.DataFrame) and len(sig_df) > 0:
-                        return sig_df, f"{full_name} -> technical_signals"
-                except Exception:
-                    continue
-
-    detail = ", ".join(feat_sigs[:8]) if feat_sigs else "feature fonksiyonu bulunamadı"
-    return None, f"Feature üretici çözümlenemedi ({detail})"
+    err_summary = " | ".join(dict.fromkeys(errors))[:300]
+    return None, f"Sinyal üretilemedi ({err_summary})"
 
 
 def _extract_buy_maps(
