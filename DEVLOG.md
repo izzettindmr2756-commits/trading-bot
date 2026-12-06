@@ -178,3 +178,19 @@ Parametreler dondurulduktan sonra daha önce hiç açılmamış `test` bölmesi 
 Faz 3 teknik backtest çekirdeği bu metriklerle mühürlenmiştir. Faz 4'te (`src/tradingbot/news/`) BIST Katılım evrenindeki şirketlerin **KAP bildirimleri** seans kapanış saatleriyle (`18:10`) hizalanarak toplanacak, LLM duygu analizi ile olumsuz haber şoklarında hatalı alım sinyallerini veto eden hibrit karar katmanı eklenecektir.
 
 ===============================================================================
+
+## [2026-12-06] Faz 4 Ön Kayıt: Kapsama ve B Planı Karar Eşiği (Ölçüm Öncesi)
+
+Kapsama sayımı çalıştırılmadan önce sabitlenen nesnel geçiş ölçütleri:
+- **B Planı Tetikleme Koşulu (veya):**
+  1. `val` döneminde (`2024-01-02` – `2025-06-30`) teknik stratejinin `AL` sinyali ürettiği günlerden önceki $N$ işlem günü penceresinde en az bir haberi bulunan gün sayısı **`< 15`** ise, VEYA
+  2. `val` döneminde 5 hisse (`ASELS`, `THYAO`, `EREGL`, `TUPRS`, `BIMAS`) için boş `sembol × ay` oranı **`> %40`** ise.
+- **B Planı Kapsamı:** Portföy backtest entegrasyonu zorlanmayacak; çalışma `dev + val` üzerinde olay çalışması (`AR/CAR[0,+1]`, `[0,+3]`), yerel NLP modelinin sınıf bazlı F1 değerlendirmesi ve veri kapsaması sınırlılıkları raporu olarak tamamlanacaktır.
+
+
+===============================================================================
+
+## Faz 5 not:
+Faz 5 Kritik Kural — Test Seti Çakışma Kontrolü:test bölmesi (2025-07-01 – 2026-12-04) Faz 3'te yalnızca teknik strateji (v0.3.0) için bir kez açılmıştır. Faz 5'te haber ağırlığı ($w_N$), zaman bozunumu (yarı ömür) ve al/sat eşiklerinin seçimi kesinlikle yalnızca val (2024-01-02 – 2025-06-30) bölmesinde yapılacaktır. En iyi parametreler dondurulduktan sonra test bölmesi --final bayrağıyla yalnızca bir kez çalıştırılacak ve raporda "Faz 3 Saf Teknik Testi vs. Faz 5 Birleşik Final Testi" olarak şeffafça karşılaştırılacaktır. test sonucuna bakılarak parametre değiştirilmeyecektir.
+
+===============================================================================
