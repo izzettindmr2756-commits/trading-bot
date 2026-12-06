@@ -179,14 +179,19 @@ Faz 3 teknik backtest çekirdeği bu metriklerle mühürlenmiştir. Faz 4'te (`s
 
 ===============================================================================
 
-## [2026-12-06] Faz 4 Ön Kayıt: Kapsama ve B Planı Karar Eşiği (Ölçüm Öncesi)
+## [2026-12-06] Faz 4 Metodoloji Düzeltmesi ve Ön Kayıt Güncellemesi
 
-Kapsama sayımı çalıştırılmadan önce sabitlenen nesnel geçiş ölçütleri:
-- **B Planı Tetikleme Koşulu (veya):**
-  1. `val` döneminde (`2024-01-02` – `2025-06-30`) teknik stratejinin `AL` sinyali ürettiği günlerden önceki $N$ işlem günü penceresinde en az bir haberi bulunan gün sayısı **`< 15`** ise, VEYA
-  2. `val` döneminde 5 hisse (`ASELS`, `THYAO`, `EREGL`, `TUPRS`, `BIMAS`) için boş `sembol × ay` oranı **`> %40`** ise.
-- **B Planı Kapsamı:** Portföy backtest entegrasyonu zorlanmayacak; çalışma `dev + val` üzerinde olay çalışması (`AR/CAR[0,+1]`, `[0,+3]`), yerel NLP modelinin sınıf bazlı F1 değerlendirmesi ve veri kapsaması sınırlılıkları raporu olarak tamamlanacaktır.
+1. **İlk Kapsama Ölçümü Düzeltmesi:**
+   - `kap_api` ölçümünde boş `mkkMemberOidList: []` gönderildiği için tüm BIST (~600 şirket) çekilmiş (%0,67 verim) ve 101. istekte `HTTP 429 (Request Limit Exceeded)` alınmıştır.
+   - `2024-04` – `2026-12` arası 33 ay boş değil **"ölçülemedi (`FAILED`)"** statüsündedir; B planı eşik (b) hesabına dahil edilmez.
+   - `google_rss` (`site:foreks.com`), sentetik saat yığılması (`07:00`/`08:00 GMT`), `%97,3` `THYAO` baskınlığı ve tarih filtresi sızıntısı nedeniyle **backtest sinyalinden tamamen çıkarılmıştır**; yalnızca kapsama karşılaştırma tablosunda anılacaktır.
 
+2. **Kapsama ve B Planı Karar Eşiği (Ölçüm Öncesi Kilit):**
+   - `test` bölmesi haber çekimi için açılmayacaktır; kapsama ve çekim yalnızca `val` (`2024-01-02` – `2025-06-30`, 18 ay) ve `dev` (`2020-01-02` – `2023-12-29`, 48 ay) üzerinde yürütülür.
+   - **B Planı Tetikleme Koşulu (veya):**
+     (a) `val` döneminde teknik stratejinin `AL` sinyali ürettiği günlerden önceki $N$ işlem günü penceresinde haberi olan gün sayısı **`< 15`** ise, VEYA
+     (b) `val` döneminde `OK` statüsüyle ölçülebilen hücrelerde boş `sembol × ay` oranı **`> %40`** ise.
+   - **Süre Sınırı:** 8 Aralık 2026 akşamına kadar `val` verisi tamamlanamazsa B planına (olay çalışması + sınırlılıklar) geçilecek ve rapora *"kapsama ölçülemedi"* notu düşülecektir.
 
 ===============================================================================
 
