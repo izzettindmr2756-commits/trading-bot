@@ -193,6 +193,15 @@ Faz 3 teknik backtest çekirdeği bu metriklerle mühürlenmiştir. Faz 4'te (`s
      (b) `val` döneminde `OK` statüsüyle ölçülebilen hücrelerde boş `sembol × ay` oranı **`> %40`** ise.
    - **Süre Sınırı:** 8 Aralık 2026 akşamına kadar `val` verisi tamamlanamazsa B planına (olay çalışması + sınırlılıklar) geçilecek ve rapora *"kapsama ölçülemedi"* notu düşülecektir.
 
+## Faz 4 — KAP Haber Duygu Analizi ve Negatif Haber Vetosu (Tamamlandı)
+
+- **Kapsama ve B Planı Kararı:** KAP JSON API (`memberType='IGS'`, doğrulanmış 5 MKK OID) üzerinden `val` (`18/18` ay OK, `886` eşleşme) ve `dev` (`48/48` ay OK, `2.141` eşleşme) olmak üzere toplam `3.007` tekil bildirim (`3.027` hisse-haber eşleşmesi) çekildi. `val` boş sembol-ay oranı `%0,0` (`0/90`) ve haberli AL giriş günü `41/69` (>= 15) gerçekleştiği için B Planı tetiklenmedi ve Seçenek C yürütüldü. `test` bölmesi (`2025-07` sonrası) kilitli tutuldu.
+- **Sızıntısız Zaman Ataması ve Offline Skorlama:** UTC damgaları `Europe/Istanbul` saatine çevrilerek `18:10` (arife `12:40`, saatsiz `23:59`) sonrası bildirimler ertesi işlem gününe aktarıldı. Yerel `savasy/bert-base-turkish-sentiment-cased` modeli çevrimdışı modda çalıştırılarak `1.530` pozitif ve `1.477` negatif skor üretildi.
+- **Manuel Kalibrasyon (`n=60`, Kör Değerlendirme):** `TP(neg)=10`, `FP(neg)=20`, `FN(neg)=0`, `TN(pos)=30` ile `Accuracy = %66,7`, `Negative Recall = 1,000`, `Negative Precision = 0,333`, `Negative F1 = 0,500` ve `Cohen's kappa = 0,333` ölçüldü. Model olumsuz bildirimleri hiç kaçırmazken (`FN=0`) resmi KAP dilinde muhafazakâr (`FP=20`) davrandı.
+- **`dev` Ablasyon ve Tek Seferlik `val` Doğrulaması (`N=3`, `P(neg)>=0.70`):**
+  - `dev` (`2020–2023`): Dondurulan `veto_all_window` kuralı net getiriyi `%141,41`'den `%160,09`'a (`+18,68` puan) yükseltirken Max Drawdown'ı `-%21,35`'ten `-%14,67`'ye düşürdü (Calmar `1,16` -> `1,86`, Profit Factor `1,65` -> `2,07`).
+  - `val` (`2024–2025/06`, tek seferlik OOS): `veto_all_window` volatiliteyi (`%10,44` -> `%9,12`), Max Drawdown'ı (`-%9,78` -> `-%8,97`) ve kazanma oranını (`%47,50` -> `%49,28`) iyileştirirken, düşük volatiliteli yatay rejimde `FP` kaynaklı giriş gecikmesi nedeniyle net getiride `%11,23` vs `%7,43` (`-3,81` puan) sonuç verdi.
+
 ===============================================================================
 
 ## Faz 5 not:

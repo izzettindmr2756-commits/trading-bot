@@ -12,12 +12,16 @@ from __future__ import annotations
 
 import bisect
 import re
-from collections.abc import AbstractSet, Sequence
-from datetime import datetime, time, timezone
+from collections.abc import Sequence, Set
+from datetime import datetime, time, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-IST_TZ = ZoneInfo("Europe/Istanbul")
+try:
+    IST_TZ: tzinfo = ZoneInfo("Europe/Istanbul")
+except ZoneInfoNotFoundError:
+    IST_TZ = timezone(timedelta(hours=3))
+
 UTC_TZ = timezone.utc
 
 _YMD_RE = re.compile(
@@ -48,7 +52,7 @@ def format_utc(dt: datetime) -> str:
 
 def parse_to_utc(
     raw: str,
-    assume_tz: ZoneInfo = IST_TZ,
+    assume_tz: tzinfo = IST_TZ,
     treat_midnight_as_missing: bool = False,
 ) -> tuple[datetime, bool]:
     """Haber yayın zamanını UTC datetime'a çevirir ve saat bilgisi varlığını döndürür.
@@ -106,7 +110,7 @@ def parse_to_utc(
 def assign_signal_date(
     available_at_utc: datetime,
     trading_dates: Sequence[str],
-    half_days: AbstractSet[str] = frozenset(),
+    half_days: Set[str] = frozenset(),
     regular_close: time = time(18, 10),
     half_day_close: time = time(12, 40),
 ) -> str | None:
