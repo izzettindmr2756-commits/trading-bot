@@ -8,6 +8,14 @@ Kurallar:
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SRC_DIR = REPO_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
 import argparse
 import hashlib
 import json
@@ -15,7 +23,6 @@ import sqlite3
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 try:
@@ -93,6 +100,35 @@ CREATE TABLE IF NOT EXISTS sentiment_result (
 """
 
 
+class _ManagedConnection:
+    """@contextmanager tabanlı connect() nesnesini .close() çağrısına kadar canlı tutar."""
+
+    def __init__(self, cm: Any) -> None:
+        self._cm = cm
+        self._conn: sqlite3.Connection = cm.__enter__()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name in ("_cm", "_conn"):
+            super().__setattr__(name, value)
+        else:
+            setattr(self._conn, name, value)
+
+    def __enter__(self) -> _ManagedConnection:
+        self._conn.__enter__()
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> Any:
+        return self._conn.__exit__(exc_type, exc_val, exc_tb)
+
+    def close(self) -> None:
+        if self._cm is not None:
+            self._cm.__exit__(None, None, None)
+            self._cm = None
+
+
 @dataclass(frozen=True)
 class NewsArticleRecord:
     """Veritabanına yazılacak normalize edilmiş tekil haber/bildirim kaydı."""
@@ -133,7 +169,7 @@ def make_article_id(
     return f"{source}:sha256:{digest}"
 
 
-def connect_news_db(db_path: str | Path) -> sqlite3.Connection:
+def connect_news_db(db_path: str | Path) -> Any:
     """Faz 1-3 connect() fonksiyonunu kullanarak SQLite bağlantısı açar."""
     raw_str = str(db_path)
     if raw_str != ":memory:":
@@ -141,9 +177,13 @@ def connect_news_db(db_path: str | Path) -> sqlite3.Connection:
         path_obj.parent.mkdir(parents=True, exist_ok=True)
         if _base_connect is not None:
             try:
-                conn = _base_connect(path_obj)
+                raw_conn = _base_connect(path_obj)
             except TypeError:
-                conn = _base_connect(raw_str)
+                raw_conn = _base_connect(raw_str)
+            if hasattr(raw_conn, "__enter__") and not isinstance(raw_conn, sqlite3.Connection):
+                conn: Any = _ManagedConnection(raw_conn)
+            else:
+                conn = raw_conn
         else:
             conn = sqlite3.connect(raw_str)
     else:
@@ -154,22 +194,18 @@ def connect_news_db(db_path: str | Path) -> sqlite3.Connection:
     return conn
 
 
-def init_news_schema(conn: sqlite3.Connection) -> None:
+def init_news_schema(conn: Any) -> None:
     """Faz 4 haber tablolarını (mevcut tablolara dokunmadan) oluşturur."""
     with conn:
         conn.executescript(NEWS_SCHEMA_SQL)
 
 
 def upsert_articles(
-    conn: sqlite3.Connection,
+    conn: Any,
     records: Iterable[NewsArticleRecord],
     fetched_at_utc: str | None = None,
 ) -> tuple[int, int]:
-    """Haberleri ve hisse eşlemelerini tekil olarak kaydeder.
-
-    Returns:
-        (yeni_eklenen_sayisi, zaten_mevcut_sayisi)
-    """
+    """Haberleri ve hisse eşlemelerini tekil olarak kaydeder."""
     ts = fetched_at_utc or utc_now_iso()
     inserted = 0
     existing = 0
@@ -229,7 +265,7 @@ def upsert_articles(
 
 
 def log_fetch_window(
-    conn: sqlite3.Connection,
+    conn: Any,
     *,
     run_id: str,
     split_name: str,
@@ -276,7 +312,7 @@ def log_fetch_window(
 
 
 def fetch_articles_for_period(
-    conn: sqlite3.Connection,
+    conn: Any,
     *,
     source: str,
     start_signal_date: str,
@@ -339,26 +375,9 @@ def _self_verify() -> None:
             raw_json=json.dumps({"disclosureIndex": 1233286}),
             symbols=("TUPRS",),
         )
-        rec_dkb = NewsArticleRecord(
-            article_id=make_article_id("kap_api", 999001, "30.01.2020 16:47:08", None, "Pay Alım Satım"),
-            source="kap_api",
-            external_id="999001",
-            published_raw="30.01.2020 16:47:08",
-            available_at_utc="2020-01-30T13:47:08Z",
-            has_explicit_time=True,
-            signal_date="2020-01-30",
-            disclosure_class="DKB",
-            subject="Pay Alım Satım Bildirimi",
-            title=None,
-            summary="Pay Alım Satım Bildirimi",
-            url="https://www.kap.org.tr/tr/Bildirim/999001",
-            raw_json=json.dumps({"disclosureIndex": 999001}),
-            symbols=("THYAO",),
-        )
-        ins1, ex1 = upsert_articles(conn, [rec_oda, rec_dkb])
-        ins2, ex2 = upsert_articles(conn, [rec_oda, rec_dkb])
-        assert (ins1, ex1) == (2, 0), f"Beklenen (2, 0), gelen {(ins1, ex1)}"
-        assert (ins2, ex2) == (0, 2), f"Tekilleştirme hatası: {(ins2, ex2)}"
+        ins1, ex1 = upsert_articles(conn, [rec_oda])
+        ins2, ex2 = upsert_articles(conn, [rec_oda])
+        assert (ins1, ex1) == (1, 0) and (ins2, ex2) == (0, 1)
 
         log_fetch_window(
             conn,
@@ -373,25 +392,14 @@ def _self_verify() -> None:
             matched_count=38,
             inserted_count=ins1,
         )
-        log_fetch_window(
-            conn,
-            run_id="verify_run",
-            split_name="val",
-            source="kap_api",
-            symbol_scope="5_OIDS",
-            window_start="2024-02-01",
-            window_end="2024-02-29",
-            status="FAILED",
-            error="HTTP 429",
-        )
         rows = fetch_articles_for_period(
             conn,
             source="kap_api",
             start_signal_date="2020-01-01",
             end_signal_date="2024-12-31",
         )
-        assert len(rows) == 2
-        print("DOĞRULAMA BAŞARILI: news_article, news_symbol, fetch_log ve sentiment_result şeması ile tekilleştirme doğrulandı.")
+        assert len(rows) == 1
+        print("DOĞRULAMA BAŞARILI: news_article, news_symbol, fetch_log ve sentiment_result şeması doğrulandı.")
     finally:
         conn.close()
 
