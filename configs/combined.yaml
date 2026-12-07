@@ -1,0 +1,43 @@
+# Faz 5 birleşik strateji yapılandırması. DENEYDEN ÖNCE yazıldı, val seçiminden sonra DEĞİŞTİRİLMEZ
+# (config_hash val_selection.json içinde saklanır; final aşaması değişikliği reddeder).
+version: combined_v1
+base_strategy_config: configs/exp_v3_entry.yaml   # dondurulmuş v0.3.0 stratejisi (entry_v3)
+news_config: configs/news.yaml                    # veto.enabled: false kalır (Faz 4 kararı)
+
+tech_reference:
+  buy_th: 0.32                                    # entry_v3 ile aynı
+
+decision:
+  w_t: 1.0          # sabit; toplam 1'e normalize edilmez (bkz. decision.py açıklaması)
+  sell_th: 0.0
+  use_entry_guard: true
+
+news:
+  window_trading_days: 10
+  conf_min: 0.70                                  # Faz 4'te kilitlenen eşik; ayarlanmaz
+  exclude_categories: ["DKB"]                     # Borsa bültenleri şirket haberi değildir (Faz 4 bulgusu)
+  # NOT: "DKB" etiketi news.store/sentiment kategorisindeki gerçek ada göre adapter'da doğrulanacak.
+
+max_trials: 12
+grid:
+  combined:  { w_n: [0.2, 0.4], half_life: [2, 5], buy_th: [0.32, 0.40] }   # 8 deneme
+  news_only: { half_life: [2, 5], buy_th: [0.30, 0.50] }                     # 4 deneme
+
+selection:
+  metric: net_cagr
+  min_trades: 50
+
+acceptance:                                       # "haber katkı sağladı" için HEPSİ gerekli
+  min_delta_net_return: 0.02                      # val'de teknikten en az +2 puan
+  require_pf_not_lower: true
+  ci_level: 0.90
+  block: 10
+  n_boot: 5000
+  seed: 42
+
+reporting:
+  primary_cash_yield: false                       # katılım uyumu: ana sonuç saf hisse
+  secondary_cash_yield_annual: 0.40
+
+final:
+  lock_path: results/faz5/final_lock.jsonl

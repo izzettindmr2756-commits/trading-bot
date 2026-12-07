@@ -360,3 +360,57 @@ Faz 3 teknik backtest çekirdeği bu metriklerle mühürlendi. Faz 4'te KAP bild
 - En iyi parametreler dondurulduktan sonra `test` bölmesi `--final` bayrağıyla **yalnızca bir kez** çalıştırılacak. Raporda "Faz 3 saf teknik test" ile "Faz 5 birleşik final test" şeffafça karşılaştırılacak.
 - `test` sonucuna bakılarak parametre **değiştirilmeyecek**.
 - **[TEYİT]** `test` bölmesi teknik bileşen için görüldüğünden artık tamamen "taze" değil. Raporda bu sınırlılık belirtilmeli. Ayrıca Faz 4 sonucu (veto'nun `val`'de doğrulanmaması) Faz 5 tasarımında dikkate alınmalı.
+========================================================================
+# Faz 5 Ön Kayıt (deneyden ÖNCE yazıldı, 7 Aralık 2026)
+
+Bu belge ve `configs/combined.yaml`, val ızgarası çalıştırılmadan commit'lenir. Sonuç görüldükten sonra
+kurallar değiştirilmez. Faz 4'te "val için nicel geçme/kalma eşiği tanımlanmadı" eksiği burada kapatılıyor.
+
+## A. Yönetim kararları
+
+| # | Karar | Gerekçe |
+| :-: | :-- | :-- |
+| D1 | Dört kolun hepsi **`entry_v3`** (dondurulmuş `v0.3.0`) bazında. Faz 4'ün ham `baseline.yaml` bazı kullanılmaz. | `test` bu stratejiyle açıldı, teslimin ana sonucu o. DEVLOG [TEYİT]-1 kapanır. |
+| D2 | **Faz 1-3 çekirdek dosyalarına ve `news_signals.py`'ye dokunulmaz.** Yeni kod `combined/` altında, haber toplama `news/aggregate.py`'de. `decide` planda `signals.py` içindeydi; dondurulmuş dosyayı bozmamak için `combined/decision.py`'ye alındı. | Faz 4'teki sıfır regresyon kuralı. |
+| D3 | Haber veto'su KAPALI kalır (`veto.enabled: false`). Faz 5'te haber, veto değil skor bileşenidir. | Faz 4: veto val'de doğrulanmadı. |
+| D4 | **`w_t = 1` sabit, toplam 1'e normalize edilmez**: `S = clip(T + w_n·N)`. | Normalize edilirse haber olmayan günlerde (çoğu gün) T küçülür, eşik fiilen yükselir; haber etkisi ile eşik etkisi karışır. `w_n=0` teknikle birebir aynı olmak zorunda. |
+| D5 | **Eşdeğerlik kapısı:** ızgaradan önce `w_n=0` birleşik yol, Faz 3 yoluyla (final equity + işlem sayısı) eşleşmeli. Eşleşmezse ızgara çalışmaz. | Mantık hatasını (yol farkı) erken yakalar. |
+| D6 | Haber verisi durumları ayrı: `ok`, `ok_no_news` (N=0 meşru), `no_coverage` ve `error` (**BEKLE + neden**). Teknik çıkış (T ≤ 0) haber güvenilmez olsa da SAT'a izin verir. | Plan: "haber yok"u sessizce N=0 yapma. |
+| D7 | DKB (Borsa bülteni) N hesabına **girmez**. Kural tabanlı DKB filtresi teslim sonrası işi. | Faz 4: kazancın kaynağı DKB idi, şirket haberi değil. |
+| D8 | `conf_min = 0.70` (Faz 4 kilidi), ayarlanmaz. Model ikili (nötr yok), düşük güvenli tahmin sayılmaz. | Her bildirimin ±1'e zorlanması gürültü üretir. |
+| D9 | Ana sonuç **saf hisse** (`earn_idle_cash_yield=false`). %40 nakit getirili görünüm yalnızca ikincil. | Katılım uyumu; Faz 3 bulgusu: getirinin yarısı nominal faiz. |
+| D10 | Haber ağırlıkları/eşikleri **yalnızca `val`**'de aranır, **en fazla 12 deneme** (8 birleşik + 4 yalnız-haber). `w_n=0` ve eşdeğerlik kontrolü deneme sayılmaz. | `val` artık geliştirme verisi; çoklu test riski raporda yazılır. |
+
+## B. Seçim ve kabul kuralları (önceden)
+
+- **Seçim:** en yüksek `val` net CAGR, `n_trades >= 50` (teknik: 80). Hiçbiri yoksa en iyisi `below_min_trades` bayrağıyla.
+- **"Haber katkı sağladı" etiketi için üç koşulun hepsi:** (a) val net getiri farkı ≥ +2 puan, (b) PF teknikten düşük değil,
+  (c) günlük getiri farkının %90 eşleşik blok-bootstrap aralığının alt sınırı > 0.
+- Koşullardan biri sağlanmazsa etiket: **"katkı gösterilemedi"**. Bu geçerli, raporlanabilir bir sonuçtur.
+- Etiketten bağımsız olarak dört kol `test`'te aynı tek çağrıda koşar; sonuç olduğu gibi yazılır.
+
+## C. `test` bölmesi protokolü
+
+1. Faz 4 ön kaydı "test için haber çekilmeyecek" diyordu. **Değişiklik:** parametre donmadan önce yalnızca
+   `2025-07-01 – 2026-12-04` KAP **çekimi ve BERT skorlaması** yapılabilir; hiçbir backtest/metrik hesaplanmaz.
+2. **Kapsam kapısı (final öncesi):** `FAILED` ay oranı > %25 veya boş sembol-ay oranı > %40 ise birleşik ve
+   yalnız-haber kolları test'te çalıştırılmaz; rapora "kapsam yetersiz" yazılır (teknik ve benchmark yine raporlanır).
+3. `--stage final` tek sefer (`results/faz5/final_lock.jsonl`). Çökme sonrası yalnızca aynı config+commit ile devam.
+4. Raporda: test teknik bileşen için Faz 3'te görüldü (taze değil). `test_final_v3` ve `test_final_cash_yield`
+   **aynı 85 işlemin iki raporlama görünümü**; "tek seferlik" ifadesi bu anlamda.
+
+## D. Bilinen sınırlılıklar (rapora girecek)
+
+Hayatta kalma yanlılığı (5 hisse); val geliştirme verisi; 12 deneme çoklu test riski; ikili BERT + tek etiketleyicili
+audit (precision 0,33); test teknik açıdan taze değil; az işlem sayısı (aralıklar geniş); look-ahead (model
+eğitim verisi) riski; veri kaynağı resmî değil (yfinance, KAP uç noktaları kırılgan).
+
+## E. Takvim (teslim 11 Aralık)
+
+| Gün | İş |
+| :-- | :-- |
+| 7 Ara (Pzt) | Kod + testler commit; test dönemi KAP çekimi başlat; `adapter.py` bağla |
+| 8 Ara (Sal) | Eşdeğerlik kapısı, val ızgarası, `faz5-parametre-dondurma` tag |
+| 9 Ara (Çar) | Kapsam kapısı, final koşusu (tek sefer), bootstrap, DEVLOG. Öğleden sonra Faz 6 başlar |
+| 10 Ara (Per) | CLI, README, temiz kurulum, rapor |
+| 11 Ara (Cum) | Prova ve teslim. **Yeni özellik yok** |
