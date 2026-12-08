@@ -58,6 +58,7 @@ FIXED_USER_AGENT = (
 SPLIT_RANGES: dict[str, tuple[str, str]] = {
     "dev": ("2020-01-01", "2023-12-31"),
     "val": ("2024-01-01", "2025-06-30"),
+    "test": ("2025-07-01", "2026-12-04"),  # Faz 5 on kayit C.1: yalnizca cekim + skorlama
 }
 
 _NEWS_TABLES = {"news_article", "news_symbol", "fetch_log", "sentiment_result", "sqlite_sequence"}
@@ -469,7 +470,10 @@ def run_fetch(
     baseline_config: Path,
     news_config: Path,
     oids_path: Path,
+    allow_test_fetch: bool = False,
 ) -> None:
+    if split_name == "test" and not allow_test_fetch:
+        raise ValueError("test bolmesi haber cekimi yalnizca --allow-test-fetch ile yapilir (Faz 5 on kayit C.1)")
     if split_name not in SPLIT_RANGES:
         raise ValueError(f"Kural 10: Yalnızca {list(SPLIT_RANGES)} izinli; '{split_name}' kapalıdır.")
 
@@ -650,10 +654,12 @@ def run_fetch(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="KAP JSON API bölünmesiz aylık çekici")
-    parser.add_argument("--split", required=True, choices=["val", "dev"], help="Çekilecek veri bölmesi (val veya dev)")
+    parser.add_argument("--split", required=True, choices=["val", "dev", "test"], help="Çekilecek veri bölmesi (val veya dev)")
     parser.add_argument("--baseline-config", default=str(REPO_ROOT / "configs" / "baseline.yaml"))
     parser.add_argument("--news-config", default=str(REPO_ROOT / "configs" / "news.yaml"))
     parser.add_argument("--oids-path", default=str(REPO_ROOT / "results" / "coverage" / "kap_verified_oids.json"))
+    parser.add_argument("--allow-test-fetch", action="store_true",
+                        help="test bolmesi icin YALNIZCA haber cekimi (backtest/metrik yok)")
     args = parser.parse_args()
 
     run_fetch(
@@ -661,6 +667,7 @@ def main() -> None:
         baseline_config=Path(args.baseline_config),
         news_config=Path(args.news_config),
         oids_path=Path(args.oids_path),
+        allow_test_fetch=args.allow_test_fetch,
     )
 
 
