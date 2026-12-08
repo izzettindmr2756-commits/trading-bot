@@ -54,6 +54,7 @@ class ArmResult:
     n_trades: int
     equity: pd.Series                      # indeks: işlem günü, değer: TL
     trade_returns: np.ndarray = field(default_factory=lambda: np.array([]))
+    official: dict = field(default_factory=dict)   # Faz 3 PerformanceSummary (raporlama için)
 
 
 class ArmRunner(Protocol):
@@ -135,7 +136,8 @@ def _clean(o):
 
 def _summary(r: ArmResult) -> dict:
     return {"spec": asdict(r.spec), "net_return": r.net_return, "net_cagr": r.net_cagr,
-            "profit_factor": r.profit_factor, "max_drawdown": r.max_drawdown, "n_trades": r.n_trades}
+            "profit_factor": r.profit_factor, "max_drawdown": r.max_drawdown, "n_trades": r.n_trades,
+            "official": r.official}
 
 
 def _write_json(path: Path, obj) -> None:
@@ -237,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = yaml.safe_load(Path(a.config).read_text(encoding="utf-8"))
     cfg_hash = config_hash(a.config)
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-    dirty = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.strip()
     if dirty:
         raise SystemExit("Çalışma ağacı kirli: önce commit'le (sonuç kaydı commit'e bağlı olmalı).")
 
