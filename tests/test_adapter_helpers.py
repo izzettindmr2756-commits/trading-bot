@@ -96,6 +96,7 @@ def test_bozuk_tarihli_haber_atlanir_ve_sayilir():
 
 
 def test_kapsam_cozumleme():
+    assert covers("5_OIDS", "THYAO")                         # gerçek fetch_log biçimi
     assert covers("ASELS,THYAO", "ASELS") and not covers("THYAO", "ASELS") and covers("ALL", "BIMAS")
     rows = [{"symbol_scope": "ASELS", "window_start": "2025-01-01", "window_end": "2025-01-31", "status": "OK"},
             {"symbol_scope": "ASELS", "window_start": "2025-02-01", "window_end": "2025-02-28", "status": "FAILED"}]

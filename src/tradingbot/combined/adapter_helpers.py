@@ -31,7 +31,9 @@ def to_date(x: Any) -> date | None:
 # ----------------------------------------------------------------------------- kapsam
 def covers(scope: Any, symbol: str) -> bool:
     tokens = {t for t in re.split(r"[^A-Z0-9_]+", str(scope or "").upper()) if t}
-    return symbol.upper() in tokens or bool(tokens & {"ALL", "UNIVERSE", "TUMU"})
+    # "5_OIDS": evrenin tamamı tek istekte çekildi (kap_fetcher), tüm hisseleri kapsar.
+    return (symbol.upper() in tokens or bool(tokens & {"ALL", "UNIVERSE", "TUMU"})
+            or any(re.fullmatch(r"\d+_OIDS", t) for t in tokens))
 
 
 def build_coverage(rows: Sequence[dict], symbols: Sequence[str]) -> tuple[dict[str, list[tuple[date, date]]], bool]:
