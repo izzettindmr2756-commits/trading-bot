@@ -3,13 +3,14 @@
 version: combined_v1
 base_strategy_config: configs/exp_v3_entry.yaml   # dondurulmuş v0.3.0 stratejisi (entry_v3)
 news_config: configs/news.yaml                    # veto.enabled: false kalır (Faz 4 kararı)
+runs_root: results/faz5/runs                      # her kolun run_backtest_experiment çıktıları
 
 tech_reference:
   buy_th: 0.32                                    # entry_v3 ile aynı
 
 decision:
   w_t: 1.0          # sabit; toplam 1'e normalize edilmez (bkz. decision.py açıklaması)
-  sell_th: 0.0
+  sell_th: 0.10      # exp_v3_entry.yaml ile AYNI olmalı (adapter başlangıçta doğrular)
   use_entry_guard: true
 
 news:

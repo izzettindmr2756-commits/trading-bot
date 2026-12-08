@@ -381,6 +381,10 @@ kurallar değiştirilmez. Faz 4'te "val için nicel geçme/kalma eşiği tanıml
 | D9 | Ana sonuç **saf hisse** (`earn_idle_cash_yield=false`). %40 nakit getirili görünüm yalnızca ikincil. | Katılım uyumu; Faz 3 bulgusu: getirinin yarısı nominal faiz. |
 | D10 | Haber ağırlıkları/eşikleri **yalnızca `val`**'de aranır, **en fazla 12 deneme** (8 birleşik + 4 yalnız-haber). `w_n=0` ve eşdeğerlik kontrolü deneme sayılmaz. | `val` artık geliştirme verisi; çoklu test riski raporda yazılır. |
 
+> **Düzeltme notu (7 Aralık, hiçbir deney çalışmadan önce):** `combined.yaml` içindeki `decision.sell_th` ilk yazımda 0.0 idi;
+> dondurulmuş `exp_v3_entry.yaml` değeri 0.10 olduğu için 0.10'a hizalandı (yazım hatası, sonuca bakılarak yapılmış değişiklik değil).
+> Adapter eşikleri base config ile karşılaştırır, uyuşmazlıkta çalışmayı reddeder.
+
 ## B. Seçim ve kabul kuralları (önceden)
 
 - **Seçim:** en yüksek `val` net CAGR, `n_trades >= 50` (teknik: 80). Hiçbiri yoksa en iyisi `below_min_trades` bayrağıyla.
