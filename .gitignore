@@ -2,7 +2,12 @@
 .venv/
 /scratch/
 /data/
-results/
+results/*
+!results/faz5/
+results/faz5/*
+!results/faz5/val_selection.json
+!results/faz5/final_results.json
+!results/faz5/final_lock.jsonl
 models/
 .env
 *.db

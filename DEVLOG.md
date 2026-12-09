@@ -1,6 +1,6 @@
 # DEVLOG: BIST Katılım Algoritmik Trading Botu
 
-**Evren:** ASELS, THYAO, EREGL, TUPRS, BIMAS | **Başlangıç sermayesi:** 100.000,00 TL | **Son güncelleme:** 6 Aralık 2026
+**Evren:** ASELS, THYAO, EREGL, TUPRS, BIMAS | **Başlangıç sermayesi:** 100.000,00 TL | **Son güncelleme:** 7 Aralık 2026
 
 ---
 
@@ -13,7 +13,8 @@
 | 2 | 28–29 Kasım 2026 | Göstergeler ve teknik skor çekirdeği | Tamamlandı | 97 test (Faz 1 dahil) |
 | 3 | 29 Kasım – 5 Aralık 2026 | Deterministik backtest motoru ve OOS doğrulama | Tamamlandı, donduruldu | `v0.3.0-phase3`, 121 test |
 | 4 | 6 Aralık 2026 | KAP haber duygu analizi ve negatif haber vetosu | Kapatıldı (veto varsayılan KAPALI) | `b0a3529`, `4b3ba16`, `eb2f4b7`; 3 test |
-| 5 | n/a | Birleşik karar katmanı | Planlandı | Bkz. Bölüm 8 |
+| 5 | 7 Aralık 2026 | Birleşik karar katmanı ve dört kollu karşılaştırma | Kapatıldı (haber katkısı gösterilemedi) | `faz5-parametre-dondurma` (`66a0e9e`), `faz5-kapanis` (hash: ____); 48 yeni test |
+| 6 | 8–11 Aralık 2026 | CLI, README, temiz kurulum, rapor, teslim | Planlandı | n/a |
 
 ## 2. Veri Bölmeleri ve `test` Bölmesi Durumu
 
@@ -21,13 +22,15 @@
 | :-- | :-- | :-: | :-- |
 | `dev` | 2020-01-02 – 2023-12-29 | 1.002 | Kalibrasyon ve varyant seçimi |
 | `val` | 2024-01-02 – 2025-06-30 | 371 | Faz 3: OOS-1. Faz 4: tek seferlik doğrulama. Sonuçlar görüldüğü için artık **geliştirme verisi** sayılır |
-| `test` | 2025-07-01 – 2026-12-04 | 357 | Faz 3'te yalnızca teknik strateji için açıldı (`test_final_v3`, `test_final_cash_yield`). Faz 4'te **açılmadı**, haber verisi çekilmedi. Faz 5'te `--final` ile bir kez çalıştırılacak |
+| `test` | 2025-07-01 – 2026-12-04 | 357 | Faz 3'te yalnızca teknik strateji için açıldı (`test_final_v3`, `test_final_cash_yield`). Faz 4'te **açılmadı**, haber verisi çekilmedi. Faz 5'te `--final` ile **bir kez** çalıştırıldı (dört kol aynı çağrıda). Haber verisi (777 bildirim) parametreler dondurulduktan sonra, hiçbir metrik hesaplanmadan çekildi |
 
 ## 3. Açık Kalanlar (TODO / TEYİT)
 
-- [ ] **[TEYİT]** Faz 4 `baseline_tech` metrikleri (dev CAGR %24,84, PF 1,65; val CAGR %7,52, PF 1,26) Faz 3'teki ham `baseline.yaml` satırıyla birebir aynı. Dondurulmuş `v0.3.0` stratejisi `entry_v3` (dev CAGR %40,32; val %13,56) üzerinde veto ayrıca test edilmedi. Hangi baz üzerinde çalışıldığını netleştir.
-- [ ] **[TEYİT]** Faz 3'te `test` bölmesi iki yapılandırma için çalıştırıldı (`test_final_v3` ve `test_final_cash_yield`). "Tek seferlik" ifadesinin bununla uyumunu kontrol et.
-- [ ] Faz 4 merge commit hash'i ve `faz4-kapanis` tag'inin oluştuğunu teyit et: ____
+- [x] **[TEYİT]** Hangi baz? Faz 5'te dört kol dondurulmuş `entry_v3` (`v0.3.0`) üzerinde çalıştırıldı. Faz 4'teki `baseline_tech` ham `baseline.yaml` idi, veto `entry_v3` üzerinde denenmedi.
+- [x] **[TEYİT]** "Tek seferlik": `test_final_v3` ve `test_final_cash_yield` aynı 85 işlemin iki raporlama görünümü (yalnızca boşta nakit getirisi farklı). Faz 5 final koşusu `final_lock.jsonl` ile bir kez yapıldı.
+- [x] Faz 4 merge commit'i `2e44f2d`, `faz4-kapanis` tag'i mevcut.
+- [ ] **[TEYİT]** Test haberinde 7 bildirimin (12 `news_symbol` satırı) `signal_date` değeri boş kaldı ve atlandı (%0,9, hepsi 30 Kasım – 3 Aralık). Muhtemel neden veri sonu sınırı, teyit edilmedi. Teslim sonrası `timing.py` incelenecek.
+- [ ] Teslim sonrası: plasebo (kaydırılmış haber) kontrolü, kural tabanlı DKB filtresi, yeni tabakalı audit (Faz 4 §4.10).
 - [ ] Faz 1: yfinance kullanım şartı / lisans notu.
 - [ ] Faz 1: "Kendi notlarım" bölümü.
 - [ ] Faz 2: EREGL 2022-03-22 temettüsünün (≈ 2,22 TL) KAP ile teyidi.
@@ -313,7 +316,7 @@ Faz 3 teknik backtest çekirdeği bu metriklerle mühürlendi. Faz 4'te KAP bild
 - **`skipped_events_count = 1`:** Simülatörde piyasa/portföy kısıtı nedeniyle ertelenen emir sayacı. `dev` `baseline_tech`: 2023-02-08 TUPRS `satis_ertelendi_tradable_false` (deprem sonrası işlem durdurma). `val` `baseline_tech` ve `veto_all_window`: 2024-04-09 BIMAS `alis_ertelendi_tradable_false` (arife yarım gün / işlem görmeyen bar).
 - **Sharpe ve risksiz faiz:** `configs/baseline.yaml` içinde `risk_free_rate_annual = 0.40` (%40). `metrics.py` bunu günlük bileşik orana çevirir (`(1.40)**(1/252) − 1 = 0,001336`, yıllık aritmetik karşılığı %33,67) ve günlük getirilerden düşer. Bu yüzden pozitif CAGR'a rağmen Sharpe negatiftir ve CAGR/Sharpe'tan geri çözülen ~%33–35 örtük faizle uyumludur.
   - **Not:** Tek bir sabit oran `dev` (2020–2023) dahil tüm bölmelere uygulanıyor. Bu dönemde gerçek faizler daha düşüktü. Sharpe değerleri mutlak olarak yorumlanmamalı. Sharpe negatifken volatilite düşüşü Sharpe'ı kötüleştirdiği için varyant sıralamasında da kullanılmamalı.
-- **`baseline_tech` hangi baz?** Faz 4 baz metrikleri Faz 3'teki ham `baseline.yaml` satırıyla birebir aynı. Dondurulmuş `v0.3.0` stratejisi (`entry_v3`) üzerinde veto test edilmedi. **[TEYİT]**
+- **`baseline_tech` hangi baz?** Faz 4 baz metrikleri Faz 3'teki ham `baseline.yaml` satırıyla birebir aynı. Dondurulmuş `v0.3.0` stratejisi (`entry_v3`) üzerinde veto test edilmedi. **[TEYİT]** Faz 5'te kapandı: dört kol `entry_v3` üzerinde çalıştırıldı.
 - **Diğer:** `val` için deney öncesinde nicel bir geçme/kalma eşiği tanımlanmadı. Hisse evreni hayatta kalma yanlılığı taşıyan 5 şirketle sınırlı. `split_final_flag_used = False`: `test` bölmesi haber vetosu için açılmadı.
 
 ### 4.9 Karar
@@ -352,11 +355,114 @@ Faz 3 teknik backtest çekirdeği bu metriklerle mühürlendi. Faz 4'te KAP bild
 
 ---
 
-## Faz 5: Plan ve Kritik Kurallar (henüz başlamadı)
+## Faz 5: Birleşik Karar Katmanı ve Dört Kollu Karşılaştırma (7 Aralık 2026)
 
-**Test seti çakışma kontrolü**
-- `test` bölmesi (2025-07-01 – 2026-12-04) Faz 3'te yalnızca teknik strateji (`v0.3.0`) için açılmıştır.
-- Faz 5'te haber ağırlığı (w_N), zaman bozunumu (yarı ömür) ve al/sat eşiklerinin seçimi **yalnızca `val`** (2024-01-02 – 2025-06-30) bölmesinde yapılacak.
-- En iyi parametreler dondurulduktan sonra `test` bölmesi `--final` bayrağıyla **yalnızca bir kez** çalıştırılacak. Raporda "Faz 3 saf teknik test" ile "Faz 5 birleşik final test" şeffafça karşılaştırılacak.
-- `test` sonucuna bakılarak parametre **değiştirilmeyecek**.
-- **[TEYİT]** `test` bölmesi teknik bileşen için görüldüğünden artık tamamen "taze" değil. Raporda bu sınırlılık belirtilmeli. Ayrıca Faz 4 sonucu (veto'nun `val`'de doğrulanmaması) Faz 5 tasarımında dikkate alınmalı.
+**Durum:** Kapatıldı. Haber katkısı gösterilemedi. `test` bölmesi bir kez açıldı.
+**Referanslar:** val seçimi dondurma `66a0e9e` (`faz5-parametre-dondurma`), final koşusu `cd99b39`, `combined.yaml` config hash `5ed2dbedb3556009`, merge ve tag `faz5-kapanis` (hash: ____).
+
+### 5.1 Hedef
+Teknik skor T ile haber skoru N'yi tek bir skorda birleştirip AL/SAT/BEKLE üretmek. Dört kolu (buy-and-hold, yalnız teknik, yalnız haber, birleşik) aynı bölmelerde karşılaştırmak. Faz 4'te veto `val`'de doğrulanmadığı için haberi veto olarak değil, skorun bir parçası olarak denedim.
+
+### 5.2 Başlamadan önce verdiğim kararlar (ön kayıt)
+Bu kararları `val` ızgarasını çalıştırmadan önce yazıp commit'ledim (`docs/faz5_on_kayit.md`). Sonuçlara bakıp değiştirmedim.
+
+| # | Karar | Neden |
+| :-: | :-- | :-- |
+| D1 | Dört kolun hepsi `entry_v3` (dondurulmuş `v0.3.0`) üzerinde çalışır. Faz 4'teki ham `baseline.yaml` bazı kullanılmaz. | `test` bu stratejiyle açılmıştı, teslimin ana sonucu da bu. |
+| D2 | Faz 1–3 çekirdek dosyalarına ve `news_signals.py`'ye dokunulmaz. Yeni kod `combined/` ve `news/aggregate.py` altında. `decide` planda `signals.py` içindeydi, dondurulmuş dosyayı bozmamak için `combined/decision.py`'ye koydum. | Faz 4'teki sıfır regresyon kuralı. |
+| D3 | Haber vetosu KAPALI kalır (`veto.enabled: false`). Haber skorun bir parçası olur. | Faz 4'te veto `val`'de doğrulanmadı. |
+| D4 | `w_t = 1` sabit, toplam 1'e bölünmez: `S = clip(T + w_n·N)`. | Bölünseydi haber olmayan günlerde (çoğu gün) T küçülür, eşik fiilen yükselirdi. Haber etkisiyle eşik etkisi karışırdı. `w_n = 0` yalnız teknikle birebir aynı olmalı. |
+| D5 | Eşdeğerlik kontrolü: ızgaradan önce `w_n = 0` ile çalışan birleşik yol, Faz 3 yoluyla (final equity ve işlem sayısı) aynı çıkmalı. Çıkmazsa ızgara çalışmaz. | Yol farkından doğan mantık hatasını erken yakalar. |
+| D6 | Haber durumları ayrı tutulur: `ok`, `ok_no_news` (N=0 geçerli), `no_coverage`, `error`. Son ikisinde BEKLE ve neden yazılır. Teknik skor çıkış diyorsa (T ≤ `sell_th`) haber güvenilmez olsa da SAT verilebilir. | Plan: "haber yok"u sessizce N=0 yapma. |
+| D7 | DKB (Borsa bülteni) haber skoruna girmez. Kural tabanlı DKB filtresi teslim sonrasına kaldı. | Faz 4'te kazancın kaynağı DKB'ydi, şirket haberi değildi. |
+| D8 | `conf_min = 0,70` (Faz 4'te kilitlenen değer), ayarlanmaz. Model ikili olduğu için (nötr sınıfı yok) düşük güvenli tahminler sayılmaz. | Her bildirimi ±1'e zorlamak gürültü üretir. |
+| D9 | Ana sonuç saf hisse (`earn_idle_cash_yield=false`). %40 nakit getirili görünüm yalnızca ikincil. | Katılım uyumu. Faz 3'te getirinin yarısı nominal faizden geliyordu. |
+| D10 | Haber ağırlığı ve eşikler yalnızca `val`'de aranır, en fazla 12 deneme (8 birleşik, 4 yalnız-haber). `w_n = 0` ve eşdeğerlik kontrolü deneme sayılmaz. | `val` artık geliştirme verisi. Çoklu test riski raporda yazılacak. |
+
+**Düzeltme notu:** `combined.yaml` içinde `sell_th` ilk yazımda 0,0'dı. Dondurulmuş `exp_v3_entry.yaml` değeri 0,10 olduğu için 0,10 yaptım. Bu bir yazım hatasıydı, hiçbir deney çalışmadan ve sonuca bakmadan düzelttim. Adapter artık eşikleri base config ile karşılaştırıyor, uyuşmazsa çalışmıyor.
+
+### 5.3 Seçim ve kabul kuralları (sonuçlardan önce yazıldı)
+- Seçim: en yüksek `val` net CAGR, en az 50 işlem şartıyla. Hiçbiri 50'ye ulaşmazsa en iyisi `below_min_trades` bayrağıyla alınır.
+- "Haber katkı sağladı" demek için üç şartın hepsi gerekir: (a) `val`'de teknikten en az +2 puan net getiri, (b) PF teknikten düşük olmayacak, (c) günlük getiri farkının %90 eşleşik blok-bootstrap aralığının alt sınırı sıfırın üstünde olacak.
+- Şartlardan biri tutmazsa etiket "katkı gösterilemedi" olur. Bu da geçerli bir sonuç.
+- Etiket ne olursa olsun dört kol `test`'te aynı çağrıda, tek sefer çalışır ve sonuç olduğu gibi yazılır.
+
+`test` bölmesi kuralları:
+1. Faz 4 ön kaydı `test` için haber çekmeyi yasaklıyordu. Bunu değiştirdim: parametreler dondurulduktan sonra yalnızca 2025-07-01 – 2026-12-04 haber çekimi ve BERT skorlaması yapılır, hiçbir backtest veya metrik hesaplanmaz.
+2. Kapsam kontrolü: `FAILED` ay oranı %25'i veya boş sembol×ay oranı %40'ı aşarsa birleşik ve yalnız-haber kolları `test`'te çalıştırılmaz.
+3. `--stage final` bir kez çalışır (`results/faz5/final_lock.jsonl`). Çökme olursa yalnızca aynı config ve commit ile devam edilebilir.
+4. `test_final_v3` ile `test_final_cash_yield` aynı 85 işlemin iki raporlama görünümüdür. "Tek seferlik" ifadesi bu anlamda.
+
+### 5.4 Yapılanlar
+- `news/aggregate.py`: haber skorunu işlem günü cinsinden yarı ömürle toplar: `N = tanh(Σ 0,5^(yaş/yarı_ömür) · (p_pos − p_neg))`, yalnızca `signal_date <= as_of`.
+- `combined/decision.py`: `S = clip(T + w_n·N)` ile AL/SAT/BEKLE ve gerekçe.
+- `combined/compare.py`, `adapter.py`, `adapter_helpers.py`: 12 denemelik ızgara, seçim ve kabul kuralı, eşdeğerlik kontrolü, `val` seçimini dondurma, final aşaması. Mevcut Faz 3/4 fonksiyonları aynen kullanıldı.
+- `combined/bootstrap.py`, `combined/final_lock.py`: bootstrap aralıkları ve `test` için tek seferlik kilit.
+- `kap_fetcher.py`: `--allow-test-fetch` bayrağı (yalnızca çekim). Bayrak yoksa `test` kapalı.
+- `fetch_log` içindeki `symbol_scope = "5_OIDS"` değeri kapsam kontrolüne tanıtıldı (5 hisse tek istekle çekildiği için hepsini kapsar).
+- Faz 5 için 48 yeni test.
+
+### 5.5 Test dönemi haber verisi
+- KAP çekimi: 18 ayın 18'i `OK`, 777 bildirim, hiç 429 gelmedi. Kapsam kontrolü: `FAILED` oranı %0, boş sembol×ay 5/90 (%5,6). İkisi de eşiğin altında, kontrol geçildi.
+- BERT: 777 yeni kayıt skorlandı. Toplam 3.784 bildirim, 3.784 skor. 2025-06-30 ve öncesindeki 3.007 kaydın `score_neg` toplamı veritabanı yedeğiyle birebir aynı (1540,490606), yani `val` verisi değişmedi.
+- 7 bildirimin (12 `news_symbol` satırı) `signal_date` değeri boş kaldı ve atlandı (%0,9). Hepsi 30 Kasım – 3 Aralık 2026 arasında, yani `test` döneminin son haftasında. Muhtemel neden veri sonu sınırı ama teyit etmedim.
+- Skorlamadan önce veritabanını yedekledim (`data/tradingbot_yedek_20261207.db`, Git dışı).
+
+### 5.6 `val` sonuçları (12 deneme, net, nakit getirisi kapalı)
+Eşdeğerlik kontrolü geçti: `w_n = 0` ile çalışan birleşik yol Faz 3 yoluyla birebir aynı çıktı (final equity 120.529,43 TL, 74 işlem, CAGR %13,56).
+
+| Kol (seçilen) | Net getiri | Net CAGR | İşlem | PF | MaxDD |
+| :-- | :-: | :-: | :-: | :-: | :-: |
+| Yalnız teknik (`entry_v3`) | %20,53 | %13,56 | 74 | 1,51 | -%10,03 |
+| Birleşik (`w_n` 0,2, yarı ömür 5, eşik 0,32) | %22,94 | %15,10 | 78 | 1,48 | -%9,97 |
+| Yalnız haber (yarı ömür 5, eşik 0,5) | %35,20 | %22,80 | 68 | 2,09 | -%6,75 |
+| Buy-and-hold | %71,56 | n/a | n/a | n/a | n/a |
+
+Birleşik kolun 8 denemesinde net getiri %16,36 ile %22,94 arasında değişti. Yalnız-haber kolunun 4 denemesinde %23,58 ile %35,20 arasında.
+
+Kabul kuralı (birleşik ve teknik karşılaştırması): (a) fark +2,41 puan, en az +2 şartı sağlandı. (b) PF 1,48, teknikten (1,51) düşük, sağlanmadı. (c) günlük getiri farkının %90 aralığı [-0,017%, +0,030%], alt sınır sıfırın altında, sağlanmadı. Etiket: **katkı gösterilemedi**.
+
+### 5.7 `test` sonuçları (tek sefer, net, nakit getirisi kapalı, 357 işlem günü)
+
+| Metrik | Yalnız teknik (Faz 3 tekrarı) | Birleşik | Yalnız haber | Buy-and-hold |
+| :-- | :-: | :-: | :-: | :-: |
+| Net toplam getiri | %35,52 | %36,62 | %32,32 | %72,22 |
+| Net CAGR | %24,01 | %24,72 | %21,93 | %46,93 |
+| MaxDD | -%10,20 | -%12,68 | -%7,00 | -%18,84 |
+| Volatilite (yıllık) | %14,26 | %14,11 | %11,72 | n/a |
+| Calmar | 2,35 | 1,95 | 3,13 | n/a |
+| İşlem / kazanma oranı | 85 / %40,00 | 80 / %40,00 | 54 / %59,26 | n/a |
+| Kâr faktörü / payoff | 1,63 / 2,44 | 1,74 / 2,62 | 2,09 / 1,44 | n/a |
+| Ort. elde tutma / toplam maliyet | 11,13 gün / 6.154,65 TL | 11,40 gün / 5.700,24 TL | 9,57 gün / 3.855,63 TL | n/a |
+
+Buy-and-hold'un CAGR ve MaxDD değerlerini benchmark equity'sinden ilk kez hesapladım (Faz 3 tablosunda n/a idi). Sharpe ve Sortino, sabit %40 risksiz faiz yüzünden negatif çıkıyor. Kolları sıralamak için kullanmadım.
+
+Kabul kuralı `test`'te (bilgi amaçlı): fark +1,09 puan (a sağlanmadı), PF 1,74 ≥ 1,63 (b sağlandı), günlük fark ortalaması +0,0022%, %90 aralığı [-0,018%, +0,023%], p(≤0) = 0,43 (c sağlanmadı). Etiket yine **katkı gösterilemedi**.
+
+İşlem getirisi bootstrap'i (%90 aralık, ortalama işlem getirisi): teknik %1,94 [%0,16, %3,76], birleşik %2,11 [%0,28, %4,05], yalnız haber %2,77 [%0,58, %4,98]. Aralıklar büyük ölçüde üst üste biniyor, üç kol arasındaki farklar istatistiksel olarak ayırt edilemiyor. Bootstrap'in PF'si getiri oranı üzerinden hesaplandığı için resmî TL bazlı PF'den biraz farklı çıkıyor.
+
+### 5.8 Bulgular
+- Teknik kol Faz 3 sonucunu birebir tekrarladı (+%35,52, 85 işlem, PF 1,63, MaxDD -%10,20, maliyet 6.154,65 TL). Veri ve kod değişmemiş.
+- Birleşik kol (BERT haber skoru + teknik skor) ne `val`'de ne `test`'te katkı gösterdi. Getiriyi birkaç puan oynattı (`val` +2,4, `test` +1,1) ama PF ve bootstrap şartları birlikte tutmadı. Bu, Faz 4 audit bulgusuyla (negatif precision 0,33, ikili model) uyumlu. Plan bunu geçerli bir sonuç sayıyor.
+- Yalnız-haber kolu `val`'de seçildi, `test`'te ilk kez görüldü: `val` %35,20 ve PF 2,09, `test` %32,32 ve PF 2,09. Sonuç tutarlı, drawdown teknikten düşük (-%7,0 ve -%10,2) ve pozisyonda geçirilen gün sayısı yaklaşık yarısı (≈517 ve ≈946, işlem sayısı × ortalama elde tutma). Ama bu kol için ön kayıtta kabul kuralı yoktu, 4 denemeden seçildi (ızgaranın köşesi), bootstrap aralıkları teknikle üst üste biniyor ve getirisi teknikten düşük. Kazancın haber bilgisinden mi, yükselen piyasada kısa süreli long pozisyondan mı geldiğini ayıramadım. Bu yüzden "haber bilgi içeriyor" sonucuna varmıyorum. Plasebo kontrolü (haber tarihlerini kaydırıp tekrar çalıştırmak) teslim sonrası işi.
+- Tüm kollar buy-and-hold'un (%72,22) çok altında. Faz 3'te de görüldüğü gibi sermayenin yaklaşık %47–58'i nakitte bekliyor.
+
+### 5.9 Sınırlılıklar (rapora girecek)
+- 5 hissenin bugünkü listeden seçilmesi (hayatta kalma yanlılığı).
+- `val` geliştirme verisi sayılıyor, 12 deneme çoklu test riski taşıyor.
+- `test` teknik bileşen için Faz 3'te görüldüğü için tam taze değil. Haber kolları için ilk kez açıldı.
+- Audit tek etiketleyiciyle yapıldı, model ikili (nötr yok), az işlem sayısı yüzünden aralıklar geniş.
+- Model eğitim verisinden gelen look-ahead riski ve resmî olmayan veri kaynakları (yfinance, KAP uç noktaları).
+- `test` haberinde 7 bildirim atlandı (son hafta).
+- Boşta nakit getirili görünüm yalnızca teknik kol için var (Faz 3). Haber kolları için `test` ikinci kez açılmayacağından hesaplanmadı.
+- Konsolda "TEST BÖLMESİ AÇILDI" uyarısı kol başına 3 kez yazdı (toplam 12 satır). Bunlar tek koşunun iç çağrıları. `final_lock.jsonl` içinde tek `started` ve tek `completed` kaydı var.
+
+### 5.10 Yeniden üretme
+- Testler: `python -m pytest -v`
+- `val`: `python -m tradingbot.combined.compare --stage val` (sonuç `results/faz5/val_selection.json`, Git'te).
+- Final: `python -m tradingbot.combined.compare --stage final`. Kilitli, ikinci çalıştırma reddedilir. Sonuç `results/faz5/final_results.json` ve `final_lock.jsonl` (ikisi de Git'te). Koşu klasörleri `results/faz5/runs/` altında (Git dışı).
+- Kimlikler: `combined.yaml` config hash `5ed2dbedb3556009`, final koşu commit'i `cd99b39`, `val` dondurma commit'i `66a0e9e`.
+
+### 5.11 Sonraki adımlar
+Faz 5 planlanandan iki gün önce, 7 Aralık'ta bitti. Faz 6 (CLI, README, temiz kurulum, rapor, demo) 8–11 Aralık arasında yapılacak, teslim 11 Aralık. Teslimden önce yeni özellik eklenmeyecek.
+Teslim sonrası yapılacaklar (Faz 4 §4.10 ile aynı liste): plasebo kontrolü, kural tabanlı DKB filtresi, tabakalı ve çift etiketleyicili yeni audit, geniş evrende walk-forward.

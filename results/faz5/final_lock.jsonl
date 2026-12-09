@@ -1,0 +1,2 @@
+{"arms": ["tech", "buy_hold", "news_only", "combined"], "at": "2026-12-08T10:30:03+00:00", "config_hash": "5ed2dbedb3556009", "event": "started", "git_commit": "cd99b39", "phase": "faz5_final"}
+{"at": "2026-12-08T10:30:03+00:00", "config_hash": "5ed2dbedb3556009", "event": "completed", "git_commit": "cd99b39", "phase": "faz5_final"}
