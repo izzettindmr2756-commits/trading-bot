@@ -13,7 +13,7 @@
 | 2 | 28–29 Kasım 2026 | Göstergeler ve teknik skor çekirdeği | Tamamlandı | 97 test (Faz 1 dahil) |
 | 3 | 29 Kasım – 5 Aralık 2026 | Deterministik backtest motoru ve OOS doğrulama | Tamamlandı, donduruldu | `v0.3.0-phase3`, 121 test |
 | 4 | 6 Aralık 2026 | KAP haber duygu analizi ve negatif haber vetosu | Kapatıldı (veto varsayılan KAPALI) | `b0a3529`, `4b3ba16`, `eb2f4b7`; 3 test |
-| 5 | 7 Aralık 2026 | Birleşik karar katmanı ve dört kollu karşılaştırma | Kapatıldı (haber katkısı gösterilemedi) | `faz5-parametre-dondurma` (`66a0e9e`), `faz5-kapanis` (hash: ____); 48 yeni test |
+| 5 | 7 Aralık 2026 | Birleşik karar katmanı ve dört kollu karşılaştırma | Kapatıldı (haber katkısı gösterilemedi) | `faz5-parametre-dondurma` (`66a0e9e`), `faz5-kapanis` (hash: e35bdfa); 48 yeni test |
 | 6 | 8–11 Aralık 2026 | CLI, README, temiz kurulum, rapor, teslim | Planlandı | n/a |
 
 ## 2. Veri Bölmeleri ve `test` Bölmesi Durumu
@@ -358,7 +358,7 @@ Faz 3 teknik backtest çekirdeği bu metriklerle mühürlendi. Faz 4'te KAP bild
 ## Faz 5: Birleşik Karar Katmanı ve Dört Kollu Karşılaştırma (7 Aralık 2026)
 
 **Durum:** Kapatıldı. Haber katkısı gösterilemedi. `test` bölmesi bir kez açıldı.
-**Referanslar:** val seçimi dondurma `66a0e9e` (`faz5-parametre-dondurma`), final koşusu `cd99b39`, `combined.yaml` config hash `5ed2dbedb3556009`, merge ve tag `faz5-kapanis` (hash: ____).
+**Referanslar:** val seçimi dondurma `66a0e9e` (`faz5-parametre-dondurma`), final koşusu `cd99b39`, `combined.yaml` config hash `5ed2dbedb3556009`, merge ve tag `faz5-kapanis` (hash:e35bdfa).
 
 ### 5.1 Hedef
 Teknik skor T ile haber skoru N'yi tek bir skorda birleştirip AL/SAT/BEKLE üretmek. Dört kolu (buy-and-hold, yalnız teknik, yalnız haber, birleşik) aynı bölmelerde karşılaştırmak. Faz 4'te veto `val`'de doğrulanmadığı için haberi veto olarak değil, skorun bir parçası olarak denedim.
