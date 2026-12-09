@@ -1,0 +1,418 @@
+{
+  "acceptance_on_test": {
+    "cond_ci_lower_gt_0": false,
+    "cond_delta": false,
+    "cond_pf": true,
+    "delta_net_return": 0.010944518044338603,
+    "label": "KATKI_GOSTERILEMEDI",
+    "paired_bootstrap": {
+      "block": 10,
+      "ci": [
+        -0.0001809800083879216,
+        0.00022673870770015072
+      ],
+      "ci_level": 0.9,
+      "mean_daily": 2.175811933863947e-05,
+      "n": 356,
+      "p_le_zero": 0.4306
+    }
+  },
+  "arms": {
+    "buy_hold": {
+      "max_drawdown": -0.18835504387563728,
+      "n_trades": 0,
+      "net_cagr": 0.46931769204787943,
+      "net_return": 0.722202024338072,
+      "official": {
+        "benchmark_total_return_pct": 72.2202024338072,
+        "gross": {
+          "annualized_volatility_pct": 14.211786502356127,
+          "avg_holding_days": 11.129411764705882,
+          "cagr_pct": 28.388082637740087,
+          "calmar_ratio": 2.9791883241549826,
+          "exit_reason_counts": {
+            "atr_stop": 3,
+            "atr_trailing_stop": 52,
+            "donem_sonu": 1,
+            "sat_sinyali": 9,
+            "zaman_cikisi": 20
+          },
+          "expectancy_pct": 2.2364479327561146,
+          "expectancy_tl": 498.06261854483165,
+          "final_equity": 142335.32257631078,
+          "initial_capital": 100000.0,
+          "max_drawdown_duration_days": 78,
+          "max_drawdown_pct": -9.528797628391649,
+          "payoff_ratio": 2.6610763746199617,
+          "profit_factor": 1.7740509164133078,
+          "sharpe_ratio": -0.5392065753490717,
+          "sortino_ratio": -0.7543600283799273,
+          "total_cash_yield_tl": 0.0,
+          "total_cost_tl": 0.0,
+          "total_gross_pnl": 42335.32257631069,
+          "total_net_pnl": 42335.32257631069,
+          "total_return_pct": 42.33532257631079,
+          "total_trades": 85,
+          "trading_days": 357,
+          "win_rate_pct": 40.0
+        },
+        "net": {
+          "annualized_volatility_pct": 14.257151399992171,
+          "avg_holding_days": 11.129411764705882,
+          "cagr_pct": 24.00850399912673,
+          "calmar_ratio": 2.353986124246764,
+          "exit_reason_counts": {
+            "atr_stop": 3,
+            "atr_trailing_stop": 52,
+            "donem_sonu": 1,
+            "sat_sinyali": 9,
+            "zaman_cikisi": 20
+          },
+          "expectancy_pct": 1.9384087420576175,
+          "expectancy_tl": 417.9386984640605,
+          "final_equity": 135524.78936944527,
+          "initial_capital": 100000.0,
+          "max_drawdown_duration_days": 82,
+          "max_drawdown_pct": -10.19908475748091,
+          "payoff_ratio": 2.440909207950484,
+          "profit_factor": 1.6272728053003223,
+          "sharpe_ratio": -0.7806828789591883,
+          "sortino_ratio": -1.0763119947521405,
+          "total_cash_yield_tl": 0.0,
+          "total_cost_tl": 6154.6457880989965,
+          "total_gross_pnl": 41679.43515754415,
+          "total_net_pnl": 35524.78936944514,
+          "total_return_pct": 35.52478936944527,
+          "total_trades": 85,
+          "trading_days": 357,
+          "win_rate_pct": 40.0
+        },
+        "run_dir": "results\\faz5\\runs\\test_101cc08a3cb5309d_buy_hold_wt_1_wn_0_hl_2_th_0_32",
+        "signal_stats": {}
+      },
+      "profit_factor": null,
+      "spec": {
+        "buy_th": 0.32,
+        "half_life": 2.0,
+        "name": "buy_hold",
+        "path": "benchmark",
+        "use_entry_guard": true,
+        "w_n": 0.0,
+        "w_t": 1.0
+      }
+    },
+    "combined": {
+      "max_drawdown": -0.12680154612823757,
+      "n_trades": 80,
+      "net_cagr": 0.24716562425505129,
+      "net_return": 0.36619241173879136,
+      "official": {
+        "benchmark_total_return_pct": 72.2202024338072,
+        "gross": {
+          "annualized_volatility_pct": 14.056594327675894,
+          "avg_holding_days": 11.4,
+          "cagr_pct": 28.87567995469842,
+          "calmar_ratio": 2.392764643352607,
+          "exit_reason_counts": {
+            "atr_stop": 2,
+            "atr_trailing_stop": 53,
+            "donem_sonu": 1,
+            "sat_sinyali": 7,
+            "zaman_cikisi": 17
+          },
+          "expectancy_pct": 2.4093614835086363,
+          "expectancy_tl": 538.7447288365396,
+          "final_equity": 143099.57830692315,
+          "initial_capital": 100000.0,
+          "max_drawdown_duration_days": 84,
+          "max_drawdown_pct": -12.067914842740004,
+          "payoff_ratio": 2.870515541934054,
+          "profit_factor": 1.913677027956036,
+          "sharpe_ratio": -0.5197422907402033,
+          "sortino_ratio": -0.7351343795498075,
+          "total_cash_yield_tl": 0.0,
+          "total_cost_tl": 0.0,
+          "total_gross_pnl": 43099.57830692317,
+          "total_net_pnl": 43099.57830692317,
+          "total_return_pct": 43.09957830692315,
+          "total_trades": 80,
+          "trading_days": 357,
+          "win_rate_pct": 40.0
+        },
+        "net": {
+          "annualized_volatility_pct": 14.107283756098715,
+          "avg_holding_days": 11.4,
+          "cagr_pct": 24.716562425505128,
+          "calmar_ratio": 1.9492319439471706,
+          "exit_reason_counts": {
+            "atr_stop": 2,
+            "atr_trailing_stop": 53,
+            "donem_sonu": 1,
+            "sat_sinyali": 7,
+            "zaman_cikisi": 17
+          },
+          "expectancy_pct": 2.110694365630996,
+          "expectancy_tl": 457.74051467348875,
+          "final_equity": 136619.24117387913,
+          "initial_capital": 100000.0,
+          "max_drawdown_duration_days": 84,
+          "max_drawdown_pct": -12.680154612823754,
+          "payoff_ratio": 2.616458947891552,
+          "profit_factor": 1.7443059652610347,
+          "sharpe_ratio": -0.7501096296297641,
+          "sortino_ratio": -1.046654343875693,
+          "total_cash_yield_tl": 0.0,
+          "total_cost_tl": 5700.237636587002,
+          "total_gross_pnl": 42319.4788104661,
+          "total_net_pnl": 36619.2411738791,
+          "total_return_pct": 36.61924117387913,
+          "total_trades": 80,
+          "trading_days": 357,
+          "win_rate_pct": 40.0
+        },
+        "run_dir": "results\\faz5\\runs\\test_101cc08a3cb5309d_combined_wt_1_wn_0_2_hl_5_th_0_32",
+        "signal_stats": {
+          "AL": 3569,
+          "BEKLE": 2142,
+          "SAT": 2936,
+          "error": 0,
+          "no_coverage": 0,
+          "ok": 6635,
+          "ok_no_news": 2012
+        }
+      },
+      "profit_factor": 1.7443059652610347,
+      "spec": {
+        "buy_th": 0.32,
+        "half_life": 5,
+        "name": "combined",
+        "path": "combined",
+        "use_entry_guard": true,
+        "w_n": 0.2,
+        "w_t": 1.0
+      }
+    },
+    "news_only": {
+      "max_drawdown": -0.06997505529493198,
+      "n_trades": 54,
+      "net_cagr": 0.21926706344517366,
+      "net_return": 0.3232189068845903,
+      "official": {
+        "benchmark_total_return_pct": 72.2202024338072,
+        "gross": {
+          "annualized_volatility_pct": 11.704110580808143,
+          "avg_holding_days": 9.574074074074074,
+          "cagr_pct": 24.690090584910116,
+          "calmar_ratio": 3.7468374023612476,
+          "exit_reason_counts": {
+            "atr_stop": 5,
+            "atr_trailing_stop": 21,
+            "sat_sinyali": 22,
+            "zaman_cikisi": 6
+          },
+          "expectancy_pct": 3.066466860506484,
+          "expectancy_tl": 677.3755033023555,
+          "final_equity": 136578.27717832723,
+          "initial_capital": 100000.0,
+          "max_drawdown_duration_days": 96,
+          "max_drawdown_pct": -6.5895815413154795,
+          "payoff_ratio": 1.4457919293868307,
+          "profit_factor": 2.2719587461793056,
+          "sharpe_ratio": -0.9325510421364758,
+          "sortino_ratio": -1.4211118286014879,
+          "total_cash_yield_tl": 0.0,
+          "total_cost_tl": 0.0,
+          "total_gross_pnl": 36578.2771783272,
+          "total_net_pnl": 36578.2771783272,
+          "total_return_pct": 36.57827717832723,
+          "total_trades": 54,
+          "trading_days": 357,
+          "win_rate_pct": 61.111111111111114
+        },
+        "net": {
+          "annualized_volatility_pct": 11.715951877488566,
+          "avg_holding_days": 9.574074074074074,
+          "cagr_pct": 21.926706344517367,
+          "calmar_ratio": 3.1335032537095313,
+          "exit_reason_counts": {
+            "atr_stop": 5,
+            "atr_trailing_stop": 21,
+            "sat_sinyali": 22,
+            "zaman_cikisi": 6
+          },
+          "expectancy_pct": 2.766224775715456,
+          "expectancy_tl": 598.5535312677612,
+          "final_equity": 132321.89068845904,
+          "initial_capital": 100000.0,
+          "max_drawdown_duration_days": 96,
+          "max_drawdown_pct": -6.997505529493196,
+          "payoff_ratio": 1.4369367625146445,
+          "profit_factor": 2.0900898363849376,
+          "sharpe_ratio": -1.1229243141185092,
+          "sortino_ratio": -1.6853542165649384,
+          "total_cash_yield_tl": 0.0,
+          "total_cost_tl": 3855.630461367519,
+          "total_gross_pnl": 36177.52114982663,
+          "total_net_pnl": 32321.8906884591,
+          "total_return_pct": 32.321890688459035,
+          "total_trades": 54,
+          "trading_days": 357,
+          "win_rate_pct": 59.25925925925925
+        },
+        "run_dir": "results\\faz5\\runs\\test_101cc08a3cb5309d_news_only_wt_0_wn_1_hl_5_th_0_5",
+        "signal_stats": {
+          "AL": 1754,
+          "BEKLE": 1111,
+          "SAT": 5782,
+          "error": 0,
+          "no_coverage": 0,
+          "ok": 6635,
+          "ok_no_news": 2012
+        }
+      },
+      "profit_factor": 2.0900898363849376,
+      "spec": {
+        "buy_th": 0.5,
+        "half_life": 5,
+        "name": "news_only",
+        "path": "combined",
+        "use_entry_guard": false,
+        "w_n": 1.0,
+        "w_t": 0.0
+      }
+    },
+    "tech": {
+      "max_drawdown": -0.10199084757480903,
+      "n_trades": 85,
+      "net_cagr": 0.2400850399912673,
+      "net_return": 0.35524789369445275,
+      "official": {
+        "benchmark_total_return_pct": 72.2202024338072,
+        "gross": {
+          "annualized_volatility_pct": 14.211786502356127,
+          "avg_holding_days": 11.129411764705882,
+          "cagr_pct": 28.388082637740087,
+          "calmar_ratio": 2.9791883241549826,
+          "exit_reason_counts": {
+            "atr_stop": 3,
+            "atr_trailing_stop": 52,
+            "donem_sonu": 1,
+            "sat_sinyali": 9,
+            "zaman_cikisi": 20
+          },
+          "expectancy_pct": 2.2364479327561146,
+          "expectancy_tl": 498.06261854483165,
+          "final_equity": 142335.32257631078,
+          "initial_capital": 100000.0,
+          "max_drawdown_duration_days": 78,
+          "max_drawdown_pct": -9.528797628391649,
+          "payoff_ratio": 2.6610763746199617,
+          "profit_factor": 1.7740509164133078,
+          "sharpe_ratio": -0.5392065753490717,
+          "sortino_ratio": -0.7543600283799273,
+          "total_cash_yield_tl": 0.0,
+          "total_cost_tl": 0.0,
+          "total_gross_pnl": 42335.32257631069,
+          "total_net_pnl": 42335.32257631069,
+          "total_return_pct": 42.33532257631079,
+          "total_trades": 85,
+          "trading_days": 357,
+          "win_rate_pct": 40.0
+        },
+        "net": {
+          "annualized_volatility_pct": 14.257151399992171,
+          "avg_holding_days": 11.129411764705882,
+          "cagr_pct": 24.00850399912673,
+          "calmar_ratio": 2.353986124246764,
+          "exit_reason_counts": {
+            "atr_stop": 3,
+            "atr_trailing_stop": 52,
+            "donem_sonu": 1,
+            "sat_sinyali": 9,
+            "zaman_cikisi": 20
+          },
+          "expectancy_pct": 1.9384087420576175,
+          "expectancy_tl": 417.9386984640605,
+          "final_equity": 135524.78936944527,
+          "initial_capital": 100000.0,
+          "max_drawdown_duration_days": 82,
+          "max_drawdown_pct": -10.19908475748091,
+          "payoff_ratio": 2.440909207950484,
+          "profit_factor": 1.6272728053003223,
+          "sharpe_ratio": -0.7806828789591883,
+          "sortino_ratio": -1.0763119947521405,
+          "total_cash_yield_tl": 0.0,
+          "total_cost_tl": 6154.6457880989965,
+          "total_gross_pnl": 41679.43515754415,
+          "total_net_pnl": 35524.78936944514,
+          "total_return_pct": 35.52478936944527,
+          "total_trades": 85,
+          "trading_days": 357,
+          "win_rate_pct": 40.0
+        },
+        "run_dir": "results\\faz5\\runs\\test_101cc08a3cb5309d_tech_wt_1_wn_0_hl_2_th_0_32",
+        "signal_stats": {}
+      },
+      "profit_factor": 1.6272728053003223,
+      "spec": {
+        "buy_th": 0.32,
+        "half_life": 2.0,
+        "name": "tech",
+        "path": "tech_pipeline",
+        "use_entry_guard": true,
+        "w_n": 0.0,
+        "w_t": 1.0
+      }
+    }
+  },
+  "config_hash": "5ed2dbedb3556009",
+  "git_commit": "cd99b39",
+  "lock_mode": "new",
+  "note": "Parametreler test sonucuna bakılarak DEĞİŞTİRİLMEDİ. Test bölmesi teknik bileşen için Faz 3'te görüldü.",
+  "stage": "final",
+  "trade_bootstrap": {
+    "combined": {
+      "ci_level": 0.9,
+      "mean": 0.021106943656309964,
+      "mean_ci": [
+        0.0028210462467355606,
+        0.04052208933905987
+      ],
+      "n": 80,
+      "pf": 1.818213058735933,
+      "pf_ci": [
+        1.0965184121403162,
+        2.8359597110221877
+      ]
+    },
+    "news_only": {
+      "ci_level": 0.9,
+      "mean": 0.027662247757154562,
+      "mean_ci": [
+        0.005776346109313262,
+        0.04983546619090155
+      ],
+      "n": 54,
+      "pf": 2.209884765692378,
+      "pf_ci": [
+        1.2063941003503875,
+        3.8591976052064227
+      ]
+    },
+    "tech": {
+      "ci_level": 0.9,
+      "mean": 0.019384087420576176,
+      "mean_ci": [
+        0.0016155837312883804,
+        0.03760820028410795
+      ],
+      "n": 85,
+      "pf": 1.7135662394948528,
+      "pf_ci": [
+        1.0515063159020719,
+        2.603095731263968
+      ]
+    }
+  },
+  "val_label": "KATKI_GOSTERILEMEDI"
+}
