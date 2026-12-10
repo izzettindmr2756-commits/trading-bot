@@ -471,7 +471,7 @@ Teslim sonrası yapılacaklar (Faz 4 §4.10 ile aynı liste): plasebo kontrolü,
 ## Faz 6: İnce CLI Orkestrasyonu, Paketleme ve Teslim (10 Aralık 2026)
 
 **Durum:** Tamamlandı. Çekirdek hesap modüllerine dokunulmadı, `test` bölmesi kilidi korundu.
-**Referanslar:** CLI commit `b4be42b`, README commit `83841a2`, teslim etiketi `v1.0.0-faz6`, toplam 182 birim/entegrasyon testi.
+**Referanslar:** CLI commit `b4be42b`, README commit `83841a2`, dal `faz6-teslim` (`faz6-kapanis`), toplam 182 birim/entegrasyon testi.
 
 ### 6.1 Hedef
 Faz 1–5 boyunca geliştirilen ve dondurulan modülleri tek bir komut satırı giriş noktası (`python -m tradingbot.cli`) arkasında birleştirmek, temiz kurulum/paketleme altyapısını tamamlamak ve projeyi uçtan uca tekrar üretilebilir biçimde teslime hazır hale getirmek.
@@ -487,9 +487,20 @@ Faz 1–5 boyunca geliştirilen ve dondurulan modülleri tek bir komut satırı 
 | `tests/test_cli.py` | Geçici SQLite veritabanı (`tmp_path`) üzerinde ağsız CLI birim ve entegrasyon testleri |
 | `README.md` | Kurulum adımları, CLI kullanım örnekleri, kilitli Faz 5 final tablosu ve yasal uyarılar |
 
-### 6.3 Güvenlik, Kural ve Doğrulama Kontrolleri
-- **Sıfır regresyon ve modül izolasyonu:** Dondurulmuş `indicators.py`, `signals.py`, `backtest/` ve `results/faz5/final_results.json` dosyalarının hiçbir satırına dokunulmadı; yeni `cli.py` yalnızca mevcut fonksiyonları çağıran ince bir orkestrasyon katmanı olarak kuruldu.
-- **Kural 3 (`test` bölmesi kilidi):** `python -m tradingbot.cli backtest --split test` komutu hiçbir hesaplama başlatmadan reddedilir ve çıkış kodu `1` döndürür; backtest yalnızca `dev` ve `val` bölmelerine açıktır.
-- **Güvenli `BEKLE` varsayılanı:** `analyze` komutu dondurulmuş `configs/exp_v3_entry.yaml` ayarlarıyla tüm geçmişi yükleyerek `T` kapanışı sinyali üretir. Veritabanında mum yoksa, gösterge ısınma süresi tamamlanmamışsa, mum `tradable=False` ise veya son veri referans tarihten **5 takvim gününden eskiyse** (`2026-11-27` verisinde doğrulandı) otomatik `BEKLE` ve gerekçe üretir.
-- **Yasal ve zamanlama uyarıları:** Tüm sinyal ve backtest çıktılarında sinyalin `T` kapanışında hesaplandığı, icranın `T+1` açılışında olduğu, emir gönderilmediği ve çıktıların yatırım tavsiyesi olmadığı açıkça yazdırılır.
+### 6.3 Doğrulamalar ve Güvenlik Kontrolleri
+- **Sıfır regresyon ve modül izolasyonu:** Dondurulmuş `indicators.py`, `signals.py`, `backtest/` ve kilitli Faz 5 sonuçlarına (`results/faz5/final_results.json`) dokunulmadı; yeni `cli.py` yalnızca mevcut fonksiyonları çağıran ince bir orkestrasyon katmanı olarak kuruldu.
+- **Kural 3 (`test` bölmesi kilidi):** `python -m tradingbot.cli backtest --split test` komutu hiçbir hesaplama başlatmadan reddedildi ve çıkış kodu `1` döndürdü. `backtest --split val` komutu `val_101cc08a3cb5309d_cli` koşusuyla 74 işlem ve 125.896,78 TL final equity üreterek Faz 3 sonucunu doğruladı.
+- **Güvenli `BEKLE` varsayılanı:** `analyze` komutu dondurulmuş `configs/exp_v3_entry.yaml` ayarlarıyla tüm geçmişi yükleyerek `T` kapanışı sinyali üretir. Veritabanında mum yoksa, gösterge ısınma süresi tamamlanmamışsa, mum `tradable=False` ise veya son veri referans tarihten **5 takvim gününden eskiyse** (`2026-11-27` verisinde 13 gün farkla doğrulandı) otomatik `BEKLE` ve gerekçe üretir.
+- **Salt-okunur final raporu:** `python -m tradingbot.cli report` komutu `results/faz5/final_results.json` (`cd99b39`, config hash `5ed2dbedb3556009`) dosyasını yeniden hesaplama yapmadan özetler.
 - **Test sonucu:** Yeni CLI testleri dahil `pytest` paketindeki **182 testin tamamı** ağ bağlantısı olmadan (offline) geçti.
+
+### 6.4 Sınırlılıklar
+- Faz 5 sonunda haber bileşeni için `KATKI_GOSTERILEMEDI` sonucu alındığından, CLI `analyze` komutu varsayılan olarak dondurulmuş saf teknik yapılandırmayı (`configs/exp_v3_entry.yaml`) kullanır.
+- Canlı veri güncellemesi (`ingest`) resmî olmayan `yfinance` kaynağını kullanır ve seans içi yarım kalmış mum denetimi yapmaz (bkz. §3 Açık Kalanlar).
+
+### 6.5 Yeniden üretme
+- Tüm testler: `pytest -v` (182 passed)
+- Kilitli final raporu: `python -m tradingbot.cli report`
+- Günlük sinyal analizi: `python -m tradingbot.cli analyze`
+- Doğrulama backtesti: `python -m tradingbot.cli backtest --split val`
+- Test bölmesi kilidi kontrolü: `python -m tradingbot.cli backtest --split test` (çıkış kodu `1`)
