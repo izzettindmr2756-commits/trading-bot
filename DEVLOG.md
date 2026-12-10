@@ -1,7 +1,6 @@
 # DEVLOG: BIST Katılım Algoritmik Trading Botu
 
-**Evren:** ASELS, THYAO, EREGL, TUPRS, BIMAS | **Başlangıç sermayesi:** 100.000,00 TL | **Son güncelleme:** 7 Aralık 2026
-
+**Evren:** ASELS, THYAO, EREGL, TUPRS, BIMAS | **Başlangıç sermayesi:** 100.000,00 TL | **Son güncelleme:** 10 Aralık 2026
 ---
 
 ## 1. Genel Durum
@@ -14,7 +13,7 @@
 | 3 | 29 Kasım – 5 Aralık 2026 | Deterministik backtest motoru ve OOS doğrulama | Tamamlandı, donduruldu | `v0.3.0-phase3`, 121 test |
 | 4 | 6 Aralık 2026 | KAP haber duygu analizi ve negatif haber vetosu | Kapatıldı (veto varsayılan KAPALI) | `b0a3529`, `4b3ba16`, `eb2f4b7`; 3 test |
 | 5 | 7 Aralık 2026 | Birleşik karar katmanı ve dört kollu karşılaştırma | Kapatıldı (haber katkısı gösterilemedi) | `faz5-parametre-dondurma` (`66a0e9e`), `faz5-kapanis` (hash: e35bdfa); 48 yeni test |
-| 6 | 8–11 Aralık 2026 | CLI, README, temiz kurulum, rapor, teslim | Planlandı | n/a |
+| 6 | 10 Aralık 2026 | CLI, README, temiz kurulum, rapor, teslim | Tamamlandı | `b4be42b`, `83841a2`, `v1.0.0-faz6`; toplam 182 test |
 
 ## 2. Veri Bölmeleri ve `test` Bölmesi Durumu
 
@@ -466,3 +465,42 @@ Kabul kuralı `test`'te (bilgi amaçlı): fark +1,09 puan (a sağlanmadı), PF 1
 ### 5.11 Sonraki adımlar
 Faz 5 planlanandan iki gün önce, 7 Aralık'ta bitti. Faz 6 (CLI, README, temiz kurulum, rapor, demo) 8–11 Aralık arasında yapılacak, teslim 11 Aralık. Teslimden önce yeni özellik eklenmeyecek.
 Teslim sonrası yapılacaklar (Faz 4 §4.10 ile aynı liste): plasebo kontrolü, kural tabanlı DKB filtresi, tabakalı ve çift etiketleyicili yeni audit, geniş evrende walk-forward.
+
+---
+
+## Faz 6: İnce CLI Orkestrasyonu, Paketleme ve Teslim (10 Aralık 2026)
+
+**Durum:** Tamamlandı. Çekirdek hesap modüllerine dokunulmadı, `test` bölmesi kilidi korundu.
+**Referanslar:** CLI commit `b4be42b`, README commit `83841a2`, dal `faz6-teslim` (`faz6-kapanis`), toplam 182 birim/entegrasyon testi.
+
+### 6.1 Hedef
+Faz 1–5 boyunca geliştirilen ve dondurulan modülleri tek bir komut satırı giriş noktası (`python -m tradingbot.cli`) arkasında birleştirmek, temiz kurulum/paketleme altyapısını tamamlamak ve projeyi uçtan uca tekrar üretilebilir biçimde teslime hazır hale getirmek.
+
+### 6.2 Yapılanlar
+
+| Dosya | Görevi |
+| :-- | :-- |
+| `pyproject.toml` | PEP 621 uyumlu paket tanımı (`src/` düzeni, `tradingbot` konsol giriş noktası) |
+| `requirements.txt` | Faz 1'de tespit edilen yerel `-e git+...` satırı temizlendi, PyTorch CPU indeksi sabitlendi |
+| `.gitignore` | Kök `/data/` ve geçici CLI test çıktıları (`results/cli_backtest/`) hariç tutuldu |
+| `src/tradingbot/cli.py` | İnce CLI orkestratörü: `ingest`, `analyze`, `backtest` ve `report` alt komutları, benzersiz `run_id` loglaması ve traceback gizleyen çıkış kodu `1` hata yönetimi |
+| `tests/test_cli.py` | Geçici SQLite veritabanı (`tmp_path`) üzerinde ağsız CLI birim ve entegrasyon testleri |
+| `README.md` | Kurulum adımları, CLI kullanım örnekleri, kilitli Faz 5 final tablosu ve yasal uyarılar |
+
+### 6.3 Doğrulamalar ve Güvenlik Kontrolleri
+- **Sıfır regresyon ve modül izolasyonu:** Dondurulmuş `indicators.py`, `signals.py`, `backtest/` ve kilitli Faz 5 sonuçlarına (`results/faz5/final_results.json`) dokunulmadı; yeni `cli.py` yalnızca mevcut fonksiyonları çağıran ince bir orkestrasyon katmanı olarak kuruldu.
+- **Kural 3 (`test` bölmesi kilidi):** `python -m tradingbot.cli backtest --split test` komutu hiçbir hesaplama başlatmadan reddedildi ve çıkış kodu `1` döndürdü. `backtest --split val` komutu `val_101cc08a3cb5309d_cli` koşusuyla 74 işlem ve 125.896,78 TL final equity üreterek Faz 3 sonucunu doğruladı.
+- **Güvenli `BEKLE` varsayılanı:** `analyze` komutu dondurulmuş `configs/exp_v3_entry.yaml` ayarlarıyla tüm geçmişi yükleyerek `T` kapanışı sinyali üretir. Veritabanında mum yoksa, gösterge ısınma süresi tamamlanmamışsa, mum `tradable=False` ise veya son veri referans tarihten **5 takvim gününden eskiyse** (`2026-11-27` verisinde 13 gün farkla doğrulandı) otomatik `BEKLE` ve gerekçe üretir.
+- **Salt-okunur final raporu:** `python -m tradingbot.cli report` komutu `results/faz5/final_results.json` (`cd99b39`, config hash `5ed2dbedb3556009`) dosyasını yeniden hesaplama yapmadan özetler.
+- **Test sonucu:** Yeni CLI testleri dahil `pytest` paketindeki **182 testin tamamı** ağ bağlantısı olmadan (offline) geçti.
+
+### 6.4 Sınırlılıklar
+- Faz 5 sonunda haber bileşeni için `KATKI_GOSTERILEMEDI` sonucu alındığından, CLI `analyze` komutu varsayılan olarak dondurulmuş saf teknik yapılandırmayı (`configs/exp_v3_entry.yaml`) kullanır.
+- Canlı veri güncellemesi (`ingest`) resmî olmayan `yfinance` kaynağını kullanır ve seans içi yarım kalmış mum denetimi yapmaz (bkz. §3 Açık Kalanlar).
+
+### 6.5 Yeniden üretme
+- Tüm testler: `pytest -v` (182 passed)
+- Kilitli final raporu: `python -m tradingbot.cli report`
+- Günlük sinyal analizi: `python -m tradingbot.cli analyze`
+- Doğrulama backtesti: `python -m tradingbot.cli backtest --split val`
+- Test bölmesi kilidi kontrolü: `python -m tradingbot.cli backtest --split test` (çıkış kodu `1`)
